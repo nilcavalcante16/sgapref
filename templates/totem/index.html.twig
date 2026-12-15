@@ -1,0 +1,89 @@
+{%- extends 'skeleton.html.twig' -%}
+
+{% block title %}Totem{% endblock %}
+
+{% block stylesheets %}
+    <link rel="stylesheet" type="text/css" href="{{ asset('css/totem.css') }}" />
+{% endblock %}
+
+{% block body_attrs %}class="totem" oncontextmenu="return false"{% endblock %}
+
+{% block body_content %}
+<div id="totem"
+     data-senha-url="{{ path('totem_senha') }}"
+     data-ping-url="{{ path('totem_ping') }}"
+     data-csrf="{{ csrf_token(csrfId) }}">
+
+    <header class="totem-header">
+        <img src="{{ asset('images/pmpb/brasao-navbar.png') }}" alt="Brasão de Pereira Barreto">
+        <div class="totem-header-nome">
+            <strong>Prefeitura de Pereira Barreto</strong>
+            <small>{{ unidade.nome }}</small>
+        </div>
+        <div class="totem-relogio" id="relogio"></div>
+    </header>
+
+    <main>
+        {# 1. Escolha do serviço #}
+        <section class="tela ativa" id="tela-servicos">
+            <h1>Toque no serviço desejado</h1>
+            {% if servicos is empty %}
+                <p class="aviso">Nenhum serviço disponível no momento.</p>
+            {% endif %}
+            <div class="grade">
+                {% for s in servicos %}
+                    <button type="button" class="botao-servico" data-servico="{{ s.id }}" data-nome="{{ s.nome }}">
+                        <span class="sigla">{{ s.sigla }}</span>
+                        <span class="nome">{{ s.nome }}</span>
+                        {% if s.descricao %}<span class="descricao">{{ s.descricao }}</span>{% endif %}
+                    </button>
+                {% endfor %}
+            </div>
+        </section>
+
+        {# 2. Normal ou preferencial #}
+        <section class="tela" id="tela-prioridade">
+            <h1>Tipo de atendimento</h1>
+            <p class="servico-escolhido">Serviço: <strong id="servico-escolhido"></strong></p>
+            <div class="grade grade-prioridade">
+                {% for p in prioridades %}
+                    <button type="button" class="botao-prioridade {{ p.peso > 0 ? 'preferencial' : 'normal' }}" data-prioridade="{{ p.id }}">
+                        {% if p.peso > 0 %}
+                            <span class="nome"><i class="fa fa-wheelchair"></i> Preferencial</span>
+                            <span class="descricao">Idosos (60+), gestantes, lactantes, pessoas com deficiência, autistas ou com criança de colo</span>
+                        {% else %}
+                            <span class="nome"><i class="fa fa-user"></i> Normal</span>
+                            <span class="descricao">Atendimento geral</span>
+                        {% endif %}
+                    </button>
+                {% endfor %}
+            </div>
+            <button type="button" class="botao-voltar" id="voltar"><i class="fa fa-arrow-left"></i> Voltar</button>
+        </section>
+
+        {# 3. Senha emitida #}
+        <section class="tela" id="tela-senha">
+            <p class="rotulo">Sua senha</p>
+            <p class="senha" id="senha-numero"></p>
+            <p class="senha-servico" id="senha-servico"></p>
+            <p class="instrucao">Retire o papel impresso e aguarde a chamada no painel.</p>
+        </section>
+
+        {# Aguardando / erro #}
+        <section class="tela" id="tela-aguarde">
+            <p class="rotulo">Emitindo sua senha&hellip;</p>
+        </section>
+        <section class="tela" id="tela-erro">
+            <p class="rotulo">Não foi possível emitir a senha</p>
+            <p class="instrucao" id="erro-mensagem"></p>
+            <p class="instrucao">Procure um atendente.</p>
+        </section>
+    </main>
+
+    <iframe id="impressao" title="Impressão da senha" aria-hidden="true"></iframe>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+    <script src="{{ asset('js/totem.js') }}"></script>
+{% endblock %}

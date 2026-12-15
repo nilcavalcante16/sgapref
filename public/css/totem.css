@@ -1,0 +1,255 @@
+/* Totem de autoatendimento — identidade da Prefeitura de Pereira Barreto */
+:root {
+    --pmpb-azul: #0a6eb4;
+    --pmpb-azul-escuro: #085890;
+    --pmpb-marinho: #1b2183;
+    --pmpb-vermelho: #d82018;
+}
+
+html, body.totem {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: radial-gradient(ellipse at center, #ffffff 0%, #eef2f9 100%);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+#totem {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* Cabeçalho */
+.totem-header {
+    display: flex;
+    align-items: center;
+    gap: 2vmin;
+    padding: 1.6vmin 3vmin;
+    background: var(--pmpb-marinho);
+    border-bottom: .8vmin solid var(--pmpb-vermelho);
+    color: #fff;
+}
+
+.totem-header img {
+    height: 9vmin;
+    width: auto;
+}
+
+.totem-header-nome {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.1;
+    flex: 1;
+}
+
+.totem-header-nome strong {
+    font-size: 4vmin;
+    letter-spacing: .02em;
+}
+
+.totem-header-nome small {
+    font-size: 2.4vmin;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    opacity: .8;
+}
+
+.totem-relogio {
+    font-size: 4.5vmin;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Telas */
+main {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+}
+
+.tela {
+    display: none;
+    position: absolute;
+    inset: 0;
+    padding: 3vmin 4vmin;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+}
+
+.tela.ativa {
+    display: flex;
+    animation: entra .25s ease-out;
+}
+
+@keyframes entra {
+    from { opacity: 0; transform: translateY(1.5vmin); }
+    to   { opacity: 1; transform: none; }
+}
+
+.tela h1 {
+    margin: 1vmin 0 3vmin;
+    font-size: 5vmin;
+    font-weight: 800;
+    color: var(--pmpb-marinho);
+    text-align: center;
+}
+
+.grade {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(38vmin, 1fr));
+    gap: 2.4vmin;
+}
+
+/* Botões de serviço */
+.botao-servico,
+.botao-prioridade {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1vmin;
+    min-height: 18vmin;
+    padding: 2.4vmin;
+    border: 0;
+    border-radius: 2vmin;
+    background: #fff;
+    color: var(--pmpb-marinho);
+    box-shadow: 0 .6vmin 0 var(--pmpb-azul-escuro), 0 1.4vmin 3vmin rgba(27, 33, 131, .15);
+    border-top: 1vmin solid var(--pmpb-azul);
+    cursor: pointer;
+    transition: transform .08s, box-shadow .08s;
+}
+
+.botao-servico:active,
+.botao-prioridade:active {
+    transform: translateY(.5vmin);
+    box-shadow: 0 .1vmin 0 var(--pmpb-azul-escuro), 0 .6vmin 1.4vmin rgba(27, 33, 131, .15);
+}
+
+.botao-servico .sigla {
+    display: none;
+}
+
+.botao-servico .nome,
+.botao-prioridade .nome {
+    font-size: 4.4vmin;
+    font-weight: 800;
+    text-align: center;
+    line-height: 1.1;
+}
+
+.botao-servico .descricao,
+.botao-prioridade .descricao {
+    font-size: 2.3vmin;
+    color: #5a6275;
+    text-align: center;
+}
+
+.grade-prioridade {
+    max-width: 120vmin;
+    grid-template-columns: repeat(auto-fit, minmax(48vmin, 1fr));
+}
+
+.botao-prioridade {
+    min-height: 30vmin;
+}
+
+.botao-prioridade.normal {
+    background: var(--pmpb-azul);
+    color: #fff;
+    border-top-color: var(--pmpb-marinho);
+}
+
+.botao-prioridade.normal .descricao {
+    color: rgba(255, 255, 255, .85);
+}
+
+.botao-prioridade.preferencial {
+    border-top-color: var(--pmpb-vermelho);
+    box-shadow: 0 .6vmin 0 #a21812, 0 1.4vmin 3vmin rgba(216, 32, 24, .15);
+}
+
+.botao-prioridade.preferencial .nome {
+    color: var(--pmpb-vermelho);
+}
+
+.servico-escolhido {
+    margin: -1vmin 0 3vmin;
+    font-size: 3.2vmin;
+    color: #3a4255;
+}
+
+.botao-voltar {
+    margin-top: 4vmin;
+    padding: 2vmin 5vmin;
+    border: .4vmin solid var(--pmpb-marinho);
+    border-radius: 10vmin;
+    background: transparent;
+    color: var(--pmpb-marinho);
+    font-size: 3.2vmin;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* Senha emitida / aguarde / erro */
+#tela-senha,
+#tela-aguarde,
+#tela-erro {
+    justify-content: center;
+    text-align: center;
+}
+
+.rotulo {
+    margin: 0;
+    font-size: 5vmin;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--pmpb-azul);
+}
+
+.senha {
+    margin: 1vmin 0;
+    font-size: 26vmin;
+    font-weight: 900;
+    line-height: 1;
+    color: var(--pmpb-marinho);
+    font-variant-numeric: tabular-nums;
+}
+
+.senha-servico {
+    margin: 0 0 3vmin;
+    font-size: 4.4vmin;
+    font-weight: 700;
+    color: var(--pmpb-marinho);
+    text-transform: uppercase;
+}
+
+.instrucao {
+    margin: 1vmin 0;
+    font-size: 3.4vmin;
+    color: #3a4255;
+}
+
+#tela-erro .rotulo {
+    color: var(--pmpb-vermelho);
+}
+
+.aviso {
+    font-size: 3.4vmin;
+    color: #5a6275;
+}
+
+/* iframe de impressão fica fora da tela */
+#impressao {
+    position: absolute;
+    width: 0;
+    height: 0;
+    border: 0;
+    visibility: hidden;
+}
