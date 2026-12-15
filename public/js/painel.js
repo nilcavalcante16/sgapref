@@ -415,14 +415,18 @@
                     playerVars.playlist = src.video;
                 }
 
-                return new window.YT.Player(el, {
+                const options = {
                     width: '100%',
                     height: '100%',
-                    videoId,
                     host: 'https://www.youtube-nocookie.com',
                     playerVars,
                     events,
-                });
+                };
+                // playlist: sem videoId (a API recusa videoId vazio/undefined)
+                if (videoId) {
+                    options.videoId = videoId;
+                }
+                return new window.YT.Player(el, options);
             },
 
             /** Live = canal, ou vídeo que o YouTube marca como ao vivo. */
@@ -456,7 +460,8 @@
                 this.lastVideoOkAt = Date.now();
                 console.info('[painel] vídeo:', which, src);
 
-                const player = this.buildPlayer(src, this.$refs.video, this.videoMuted, {
+                let player = null;
+                const events = {
                     onReady: () => {
                         if (this.player !== player) return;
                         if (this.videoMuted) {
@@ -501,7 +506,15 @@
                             this.sourceFailed('erro ' + e.data + ' no player');
                         }
                     },
-                });
+                };
+                try {
+                    player = this.buildPlayer(src, this.$refs.video, this.videoMuted, events);
+                } catch (e) {
+                    // sem isso a tela fica preta: não há player para o watchdog vigiar
+                    console.error('[painel] não foi possível criar o player:', e.message);
+                    setTimeout(() => this.sourceFailed('falha ao criar o player: ' + e.message), 0);
+                    return;
+                }
                 this.player = player;
             },
 
@@ -572,7 +585,8 @@
                 };
                 const timer = setTimeout(() => finish(false), LIVE_PROBE_TIMEOUT);
 
-                probe = this.buildPlayer(src, box, true, {
+                try {
+                    probe = this.buildPlayer(src, box, true, {
                     onReady: () => { probe.mute(); probe.playVideo(); },
                     onStateChange: (e) => {
                         if (e.data === window.YT.PlayerState.PLAYING) {
@@ -580,7 +594,10 @@
                         }
                     },
                     onError: () => finish(false),
-                });
+                    });
+                } catch (e) {
+                    finish(false);
+                }
             },
 
             /** Sem internet/vídeo: volta ao painel clássico e tenta de novo mais tarde. */
