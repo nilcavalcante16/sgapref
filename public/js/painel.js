@@ -7,6 +7,72 @@
     const POLL_INTERVAL = 8000;
     const SSE_RETRY_FROM_POLL = 60000;
     const MAX_HISTORY = 9;
+    // Modo vídeo (YouTube):
+    //   ?youtube=<playlist, vídeo, live ou canal>&reserva=<playlist ou vídeo>&tempo=<seg>&som=1
+    const VIDEO_API_TIMEOUT = 20000;
+    const VIDEO_MAX_ERRORS = 5;
+    const VIDEO_RETRY_RELOAD = 5 * 60 * 1000;
+    // sem tocar (carregando/travado/offline) por mais que isso = fonte com problema
+    const VIDEO_STALL_TIMEOUT = 45000;
+    const VIDEO_WATCHDOG_INTERVAL = 5000;
+    // na reserva, de quanto em quanto tempo verifica se a live voltou
+    const LIVE_PROBE_INTERVAL = 3 * 60 * 1000;
+    const LIVE_PROBE_TIMEOUT = 40000;
+    // volume da live (com som) enquanto a senha está na tela
+    const LIVE_DUCK_VOLUME = 15;
+
+    /**
+     * Interpreta os parâmetros ?youtube= / ?reserva= : aceita link do YouTube
+     * (playlist, vídeo, live, youtu.be, /embed/, /shorts/, /channel/UC...)
+     * ou só o ID da playlist, do vídeo ou do canal (UC...).
+     * Devolve { list } | { video } | { channel } ou null.
+     */
+    function parseYouTube(value) {
+        value = (value || '').trim();
+        if (!value) {
+            return null;
+        }
+        try {
+            const url = new URL(value);
+            const channelParam = url.searchParams.get('channel');
+            if (channelParam) {
+                return { channel: channelParam };
+            }
+            const list = url.searchParams.get('list');
+            if (list) {
+                return { list };
+            }
+            const v = url.searchParams.get('v');
+            if (v) {
+                return { video: v };
+            }
+            const ch = url.pathname.match(/^\/channel\/(UC[\w-]{22})/);
+            if (ch) {
+                return { channel: ch[1] };
+            }
+            if (/^\/@/.test(url.pathname) || /^\/(c|user)\//.test(url.pathname)) {
+                console.warn('[painel] link de canal por @nome não funciona; use o ID do canal (UC...)');
+                return null;
+            }
+            const m = url.pathname.match(/(?:\/embed\/|\/shorts\/|\/live\/|^\/)([\w-]{11})(?:$|[/?])/);
+            if (m) {
+                return { video: m[1] };
+            }
+            return null;
+        } catch (e) {
+            // não é URL: é um ID
+        }
+        if (/^UC[\w-]{22}$/.test(value)) {
+            return { channel: value };
+        }
+        if (/^[\w-]{11}$/.test(value)) {
+            return { video: value };
+        }
+        if (/^[\w-]{12,}$/.test(value)) {
+            return { list: value };
+        }
+        return null;
+    }
 
     let eventSource = null;
     let sseRetries = 0;
@@ -23,6 +89,8 @@
             ticketEnter: false,
             clockTime: '00:00:00',
             clockDate: '',
+            videoMode: false,
+            showTicket: true,
         },
 
         computed: {
@@ -40,6 +108,14 @@
             },
             featuredIsPriority() {
                 return this.featured ? (this.featured.peso || 0) > 0 : false;
+            },
+            // No modo vídeo a senha atual some da tela depois do aviso,
+            // então ela passa a ser o primeiro item do histórico.
+            sidebarHistory() {
+                if (this.videoMode && this.featured) {
+                    return [this.featured, ...this.history].slice(0, MAX_HISTORY);
+                }
+                return this.history;
             },
         },
 
@@ -100,6 +176,7 @@
                                     this.featured = record;
                                 });
                                 this.triggerEffects();
+                                this.announceTicket();
                             }
                         }
                     })
@@ -208,6 +285,302 @@
                 }
             },
 
+            /* ── Modo vídeo ─────────────────────────────────────── */
+
+            startVideo() {
+                const params = new URLSearchParams(window.location.search);
+                const primary = parseYouTube(params.get('youtube'));
+                if (!primary) {
+                    return;
+                }
+                const tempo = parseInt(params.get('tempo'), 10);
+                this.ticketSeconds = tempo > 0 ? tempo : 10;
+                this.videoMuted = params.get('som') !== '1';
+                this.sources = {
+                    primary,
+                    reserve: parseYouTube(params.get('reserva')),
+                };
+                this.currentSource = null;
+                this.isLive = false;
+                this.primaryIsLive = !!primary.channel;
+
+                this.videoMode = true;
+                this.showTicket = false;
+
+                this._videoApiTimer = setTimeout(() => {
+                    if (!window.YT || !window.YT.Player) {
+                        this.videoFallback('API do YouTube não carregou');
+                    }
+                }, VIDEO_API_TIMEOUT);
+
+                const ready = () => {
+                    clearTimeout(this._videoApiTimer);
+                    this.playSource('primary');
+                    this._watchdog = setInterval(() => this.videoWatchdog(), VIDEO_WATCHDOG_INTERVAL);
+                };
+                if (window.YT && window.YT.Player) {
+                    ready();
+                    return;
+                }
+                const previous = window.onYouTubeIframeAPIReady;
+                window.onYouTubeIframeAPIReady = () => {
+                    if (previous) previous();
+                    ready();
+                };
+                const tag = document.createElement('script');
+                tag.src = 'https://www.youtube.com/iframe_api';
+                tag.onerror = () => this.videoFallback('falha ao baixar a API do YouTube');
+                document.head.appendChild(tag);
+            },
+
+            /** Cria um player do YouTube para a fonte dada dentro de `container`. */
+            buildPlayer(src, container, muted, events) {
+                const el = document.createElement('div');
+                container.appendChild(el);
+
+                const playerVars = {
+                    autoplay: 1,
+                    mute: muted ? 1 : 0,
+                    controls: 0,
+                    disablekb: 1,
+                    fs: 0,
+                    iv_load_policy: 3,
+                    rel: 0,
+                    playsinline: 1,
+                    origin: window.location.origin,
+                };
+                let videoId;
+                if (src.channel) {
+                    // live que estiver no ar no canal
+                    videoId = 'live_stream';
+                    playerVars.channel = src.channel;
+                } else if (src.list) {
+                    playerVars.listType = 'playlist';
+                    playerVars.list = src.list;
+                    playerVars.loop = 1;
+                } else {
+                    videoId = src.video;
+                    // loop de vídeo único exige playlist = o próprio vídeo
+                    playerVars.loop = 1;
+                    playerVars.playlist = src.video;
+                }
+
+                return new window.YT.Player(el, {
+                    width: '100%',
+                    height: '100%',
+                    videoId,
+                    host: 'https://www.youtube-nocookie.com',
+                    playerVars,
+                    events,
+                });
+            },
+
+            /** Live = canal, ou vídeo que o YouTube marca como ao vivo. */
+            detectLive(src, player) {
+                if (src.channel) {
+                    return true;
+                }
+                try {
+                    const data = player.getVideoData();
+                    return !!(data && data.isLive);
+                } catch (e) {
+                    return false;
+                }
+            },
+
+            destroyPlayer(player) {
+                try {
+                    if (player) player.destroy();
+                } catch (e) { /* ignora */ }
+            },
+
+            /** Troca o player principal para a fonte 'primary' ou 'reserve'. */
+            playSource(which) {
+                const src = this.sources[which];
+                this.destroyPlayer(this.player);
+                this.player = null;
+                this.$refs.video.innerHTML = '';
+                this.currentSource = which;
+                this.isLive = false;
+                this.videoErrors = 0;
+                this.lastVideoOkAt = Date.now();
+                console.info('[painel] vídeo:', which, src);
+
+                const player = this.buildPlayer(src, this.$refs.video, this.videoMuted, {
+                    onReady: () => {
+                        if (this.player !== player) return;
+                        if (this.videoMuted) {
+                            player.mute();
+                        } else {
+                            player.unMute();
+                            player.setVolume(this.showTicket ? LIVE_DUCK_VOLUME : 100);
+                        }
+                        player.playVideo();
+                    },
+                    onStateChange: (e) => {
+                        if (this.player !== player) return;
+                        const S = window.YT.PlayerState;
+                        if (e.data === S.PLAYING) {
+                            this.videoErrors = 0;
+                            this.lastVideoOkAt = Date.now();
+                            this.isLive = this.detectLive(src, player);
+                            if (which === 'primary' && this.isLive) {
+                                this.primaryIsLive = true;
+                            }
+                            // vídeo gravado fica pausado enquanto a senha aparece; live não
+                            if (this.showTicket && !this.isLive) {
+                                player.pauseVideo();
+                            }
+                        } else if (e.data === S.ENDED) {
+                            if (this.isLive || src.channel) {
+                                this.sourceFailed('transmissão encerrada');
+                            } else if (src.list) {
+                                // garante o recomeço da playlist
+                                player.playVideoAt(0);
+                            }
+                        }
+                    },
+                    onError: (e) => {
+                        if (this.player !== player) return;
+                        this.videoErrors++;
+                        console.warn('[painel] YouTube erro', e.data, '(', this.videoErrors, ')');
+                        if (src.list && this.videoErrors < VIDEO_MAX_ERRORS) {
+                            // vídeo removido/privado/sem permissão de incorporar: pula
+                            setTimeout(() => player.nextVideo(), 1000);
+                        } else {
+                            this.sourceFailed('erro ' + e.data + ' no player');
+                        }
+                    },
+                });
+                this.player = player;
+            },
+
+            /**
+             * A fonte atual não toca (erro, live encerrada, travada). Vai para a
+             * reserva, se houver, e fica vigiando a volta da live; senão,
+             * volta ao painel clássico.
+             */
+            sourceFailed(reason) {
+                console.warn('[painel] vídeo (' + this.currentSource + ') parou:', reason);
+                if (this.currentSource === 'primary' && this.sources.reserve) {
+                    this.playSource('reserve');
+                    if (this.primaryIsLive) {
+                        this.scheduleLiveProbe();
+                    }
+                    return;
+                }
+                this.videoFallback(reason);
+            },
+
+            /** Detecta player travado (carregando, offline, live sem sinal). */
+            videoWatchdog() {
+                const player = this.player;
+                if (!this.videoMode || !player || !player.getPlayerState) {
+                    return;
+                }
+                const state = player.getPlayerState();
+                // 1 = tocando, 2 = pausado (por nós, durante a senha)
+                if (state === 1 || state === 2) {
+                    this.lastVideoOkAt = Date.now();
+                } else if (Date.now() - this.lastVideoOkAt > VIDEO_STALL_TIMEOUT) {
+                    this.sourceFailed('sem reproduzir há ' + Math.round(VIDEO_STALL_TIMEOUT / 1000) + 's (estado ' + state + ')');
+                }
+            },
+
+            scheduleLiveProbe() {
+                clearTimeout(this._probeTimer);
+                this._probeTimer = setTimeout(() => this.probeLive(), LIVE_PROBE_INTERVAL);
+            },
+
+            /**
+             * Enquanto toca a reserva, testa a live num player escondido e mudo;
+             * se ela estiver no ar, volta para a live.
+             */
+            probeLive() {
+                if (!this.videoMode || this.currentSource !== 'reserve') {
+                    return;
+                }
+                const src = this.sources.primary;
+                const box = document.createElement('div');
+                box.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:180px;';
+                document.body.appendChild(box);
+
+                let done = false;
+                let probe = null;
+                const finish = (ok) => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    this.destroyPlayer(probe);
+                    box.remove();
+                    if (ok && this.videoMode && this.currentSource === 'reserve') {
+                        console.info('[painel] live voltou ao ar');
+                        this.playSource('primary');
+                    } else {
+                        this.scheduleLiveProbe();
+                    }
+                };
+                const timer = setTimeout(() => finish(false), LIVE_PROBE_TIMEOUT);
+
+                probe = this.buildPlayer(src, box, true, {
+                    onReady: () => { probe.mute(); probe.playVideo(); },
+                    onStateChange: (e) => {
+                        if (e.data === window.YT.PlayerState.PLAYING) {
+                            finish(this.detectLive(src, probe));
+                        }
+                    },
+                    onError: () => finish(false),
+                });
+            },
+
+            /** Sem internet/vídeo: volta ao painel clássico e tenta de novo mais tarde. */
+            videoFallback(reason) {
+                if (!this.videoMode) {
+                    return;
+                }
+                console.warn('[painel] modo vídeo desativado:', reason);
+                clearTimeout(this._videoApiTimer);
+                clearTimeout(this._ticketTimer);
+                clearTimeout(this._probeTimer);
+                clearInterval(this._watchdog);
+                this.videoMode = false;
+                this.showTicket = true;
+                this.destroyPlayer(this.player);
+                this.player = null;
+                setTimeout(() => window.location.reload(), VIDEO_RETRY_RELOAD);
+            },
+
+            /**
+             * Mostra a senha chamada por alguns segundos e volta ao vídeo.
+             * Vídeo gravado pausa e continua de onde parou; live segue rodando
+             * por baixo (com o volume baixo, se tiver som) para não atrasar.
+             */
+            announceTicket() {
+                if (!this.videoMode) {
+                    return;
+                }
+                this.showTicket = true;
+                const player = this.player;
+                if (player && player.pauseVideo) {
+                    if (!this.isLive) {
+                        player.pauseVideo();
+                    } else if (!this.videoMuted) {
+                        player.setVolume(LIVE_DUCK_VOLUME);
+                    }
+                }
+                clearTimeout(this._ticketTimer);
+                this._ticketTimer = setTimeout(() => {
+                    this.showTicket = false;
+                    const p = this.player;
+                    if (p && p.playVideo) {
+                        if (!this.videoMuted) {
+                            p.setVolume(100);
+                        }
+                        p.playVideo();
+                    }
+                }, this.ticketSeconds * 1000);
+            },
+
             connectSSE() {
                 this.disconnectSSE();
 
@@ -276,6 +649,7 @@
             setInterval(() => { this.updateClock(); }, 1000);
 
             this.startPanel({...this.$el.dataset});
+            this.startVideo();
         },
 
         beforeDestroy() {

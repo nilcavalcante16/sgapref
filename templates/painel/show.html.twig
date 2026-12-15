@@ -22,6 +22,7 @@
     data-unidade-id="{{ painel.unidade.id }}">
     <div id="painel">
         <div id="featured" :class="{ flash: isFlash }">
+            <div id="video-wrap" ref="video" v-show="videoMode" :class="{ 'video-hidden': showTicket }"></div>
             <div id="featured-inner" :class="{ 'ticket-enter': ticketEnter }" v-show="featured">
                 <div id="featured-label">Senha chamada</div>
                 <div id="featured-title"
@@ -49,8 +50,8 @@
         <aside id="sidebar">
             <div id="history">
                 <div id="history-heading">Histórico</div>
-                <div v-if="history.length === 0" id="history-empty">sem registros</div>
-                <div v-for="t in history"
+                <div v-if="sidebarHistory.length === 0" id="history-empty">sem registros</div>
+                <div v-for="t in sidebarHistory"
                      :key="t.id"
                      class="history-item"
                      :class="{ priority: (t.peso || 0) > 0 }"
