@@ -658,7 +658,8 @@
                 }
 
                 try {
-                    const url = new URL(this.mercureUrl);
+                    // mercureUrl costuma vir relativo (/.well-known/mercure)
+                    const url = new URL(this.mercureUrl, window.location.href);
                     url.searchParams.append('topic', '/unidades/' + this.unidadeId + '/painel');
                     url.searchParams.append('topic', '/paineis');
                     eventSource = new EventSource(url.toString());
