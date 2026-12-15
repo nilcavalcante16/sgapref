@@ -4,11 +4,16 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
+    /* Identidade visual — Prefeitura de Pereira Barreto */
+    --pmpb-azul:        #0a6eb4;
+    --pmpb-marinho:     #1b2183;
+    --pmpb-vermelho:    #d82018;
+
     --bg:               #ffffff;
-    --bg-panel:         #44A075;
-    --bg-sidebar:       #4FC08D;
-    --bg-card:          #44A075;
-    --border:           #1a2540;
+    --bg-panel:         var(--pmpb-azul);
+    --bg-sidebar:       var(--pmpb-marinho);
+    --bg-card:          var(--pmpb-azul);
+    --border:           var(--pmpb-marinho);
 
     --priority-glow:    rgba(255, 107, 53, 0.35);
 
@@ -21,8 +26,9 @@
     --font-mono:        'Space Mono', monospace;
 
     --bg-featured:      #ffffff;
-    --bg-footer:        #F1F1F1;
-    --bg-history-item:  #d2ffea;
+    --bg-footer:        var(--pmpb-marinho);
+    --bg-history:       var(--pmpb-marinho);
+    --bg-history-item:  #ffffff;
     --bg-clock:         var(--bg-panel);
 }
 
@@ -90,7 +96,7 @@ body {
     font-size: 5vh;
     letter-spacing: .3em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: var(--pmpb-azul);
     margin-bottom: .5rem;
 }
 
@@ -108,7 +114,8 @@ body {
     font-size: 5vh;
     font-weight: 300;
     letter-spacing: .15em;
-    color: #000000;
+    color: var(--pmpb-marinho);
+    font-weight: 600;
     margin-top: .75rem;
     text-transform: uppercase;
 }
@@ -142,7 +149,10 @@ body {
     align-items: center;
     justify-content: space-between;
     padding: 1rem 2rem;
+    gap: 1.5vh;
+    justify-content: flex-start;
     background-color: var(--bg-footer);
+    border-top: .6vh solid var(--pmpb-vermelho);
 }
 
 #featured-footer img {
@@ -150,13 +160,26 @@ body {
     width: auto;
 }
 
-#featured-footer svg {
-    height: 60%;
-    width: auto;
+#featured-footer .pmpb-nome {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.05;
+    color: #ffffff;
 }
 
-#featured-footer svg {
-    opacity: .2;
+#featured-footer .pmpb-nome strong {
+    font-family: var(--font-display);
+    font-size: 4.2vh;
+    font-weight: normal;
+    letter-spacing: .06em;
+}
+
+#featured-footer .pmpb-nome small {
+    font-family: var(--font-ui);
+    font-size: 2.2vh;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    opacity: .8;
 }
 
 #unidade-label {
@@ -193,16 +216,17 @@ body {
     font-size: 2vh;
     letter-spacing: .3em;
     text-transform: uppercase;
-    color: var(--text-muted);
+    color: rgba(255, 255, 255, .8);
     margin-bottom: .5rem;
     padding-bottom: .5rem;
+    border-bottom: 1px solid rgba(255, 255, 255, .2);
 }
 
 .history-item {
     padding: .65rem .85rem;
-    border-left: 2px solid var(--border);
+    border-left: .6vh solid var(--border);
     margin-bottom: .5rem;
-    background: #d2ffea;
+    background: var(--bg-history-item);
     border-radius: 0 3px 3px 0;
     opacity: .6;
     transition: opacity .3s;
@@ -247,7 +271,7 @@ body {
 #history-empty {
     font-family: var(--font-mono);
     font-size: .7rem;
-    color: var(--text-dim);
+    color: rgba(255, 255, 255, .6);
     font-style: italic;
     text-align: center;
     margin-top: 2rem;
@@ -266,17 +290,17 @@ body {
 
 #clock-time {
     font-family: var(--font-display);
-    font-size: 3vh;
+    font-size: 4.5vh;
     letter-spacing: .08em;
-    color: #000000;
+    color: #ffffff;
     line-height: 1;
 }
 
 #clock-date {
     font-family: var(--font-mono);
-    font-size: 1vh;
+    font-size: 1.6vh;
     letter-spacing: .18em;
     text-transform: uppercase;
-    color: var(--text-dim);
+    color: rgba(255, 255, 255, .85);
     margin-top: .4rem;
 }

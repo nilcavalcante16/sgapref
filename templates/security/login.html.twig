@@ -7,24 +7,30 @@
     <link rel="stylesheet" type="text/css" href="{{ asset('css/login.css') }}" />
 {% endblock %}
 
+{% block body_attrs %}class="pmpb-login"{% endblock %}
+
 {% block body_content %}
-    <div class="container">
+    <main class="login-wrapper">
         <form id="login-form" action="{{ path('app_login') }}" method="post" class="form-signin">
-            <h2 id="logo" class="form-signin-heading">
-                <img alt="NovoSGA" src="{{ asset(logoLogin) }}" height="107">
-            </h2>
+            <div id="logo" class="form-signin-heading">
+                <img alt="Brasão de Pereira Barreto" src="{{ asset(logoLogin) }}">
+                <h1>SGA</h1>
+                <p>Prefeitura de Pereira Barreto</p>
+            </div>
             {% if error %}
                 <div class="alert alert-danger">
                     {{ error.messageKey|trans(error.messageData, 'security')|raw }}
                 </div>
             {% endif %}
             <div id="login" class="d-grid">
-                <input type="text" name="username" class="form-control" placeholder="{{ 'label.username'|trans }}" autofocus value="{{ last_username }}">
-                <input type="password" name="password" class="form-control" placeholder="{{ 'label.password'|trans }}">
+                <input type="text" name="username" class="form-control" placeholder="{{ 'label.username'|trans }}" autofocus value="{{ last_username }}" autocomplete="username">
+                <input type="password" name="password" class="form-control" placeholder="{{ 'label.password'|trans }}" autocomplete="current-password">
                 <button class="btn btn-lg btn-primary" type="submit">{{ 'login.button.submit'|trans }}</button>
             </div>
+            <p class="login-hint">Use o mesmo usuário e senha do computador da Prefeitura.</p>
 
             <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
         </form>
-    </div>
+        <footer class="login-footer">Sistema de Gerenciamento de Atendimento</footer>
+    </main>
 {% endblock %}

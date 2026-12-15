@@ -4,10 +4,16 @@
 
 {% block body_content %}
     <header>
-        <nav class="navbar navbar-expand-lg {{ navbarColor }}" {% if navbarColor in ['bg-dark', 'bg-primary'] %}data-bs-theme="dark"{% endif %}>
+        <nav class="navbar navbar-expand-lg {{ navbarColor }}" {% if navbarColor in ['bg-dark', 'bg-primary', 'bg-pmpb'] %}data-bs-theme="dark"{% endif %}>
             <div class="container-fluid">
                 <a class="navbar-brand" href="{{ path('home') }}">
                     <img src="{{ asset(logoNavbar) }}" alt="{{ title }}" title="{{ title }}" height="38">
+                    {% if not appearance.logoNavbar %}
+                        <span class="pmpb-brand-text">
+                            <strong>SGA</strong>
+                            <small>Prefeitura de Pereira Barreto</small>
+                        </span>
+                    {% endif %}
                 </a>
                 <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#novosga-navbar" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
                     <span class="navbar-toggler-icon"></span>
@@ -65,7 +71,7 @@
         </div>
     </section>
     <footer>
-        <p>{{ title }} v{{ version }} <i class="fa fa-heart" aria-hidden="true"></i> <a href="https://mangati.com?utm_source=novosga&utm_medium=novosga&utm_campaign=novosga&utm_content=footer" target="_blank" class="link-secondary link-offset-2 link-underline-opacity-25 link-underline-opacity-100-hover">Mangati</a></p>
+        <p>{{ title }} &middot; baseado no <a href="https://novosga.org" target="_blank" class="link-secondary link-offset-2 link-underline-opacity-25 link-underline-opacity-100-hover">NovoSGA</a> v{{ version }}</p>
     </footer>
     
     <div id="error-modal" class="modal fade" tabindex="-1" role="dialog">

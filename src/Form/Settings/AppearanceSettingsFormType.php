@@ -29,6 +29,7 @@ class AppearanceSettingsFormType extends AbstractType
             ->add('theme', ChoiceType::class, [
                 'label' => 'label.theme',
                 'choices' => [
+                    'Prefeitura de Pereira Barreto' => 'pmpb',
                     'Default' => 'default',
                     'Cerulean' => 'cerulean',
                     'Cosmo' => 'cosmo',
@@ -60,6 +61,7 @@ class AppearanceSettingsFormType extends AbstractType
             ->add('navbarColor', ChoiceType::class, [
                 'label' => 'label.navbar',
                 'choices' => [
+                    'Institucional (Prefeitura)' => 'bg-pmpb',
                     'Light' => 'bg-bg-light',
                     'Dark' => 'bg-dark',
                     'Primary' => 'bg-primary',

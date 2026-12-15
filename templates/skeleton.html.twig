@@ -1,9 +1,9 @@
 {%- set appearance = appService.loadAppearanceSettings() -%}
 
-{%- set themeName = appearance.theme|default('default') -%}
-{%- set navbarColor = appearance.navbarColor|default('bg-light') -%}
-{%- set logoNavbar = appearance.logoNavbar|default('images/novosga-navbar.png') -%}
-{%- set logoLogin =  appearance.logoLogin|default('images/novosga-login.png') -%}
+{%- set themeName = appearance.theme|default('pmpb') -%}
+{%- set navbarColor = appearance.navbarColor|default('bg-pmpb') -%}
+{%- set logoNavbar = appearance.logoNavbar|default('images/pmpb/brasao-navbar.png') -%}
+{%- set logoLogin =  appearance.logoLogin|default('images/pmpb/brasao-320.png') -%}
 
 <!DOCTYPE html>
 <html lang="{{ locale }}">
@@ -13,6 +13,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <meta http-equiv="X-UA-Compatible" content="IE=edge">
         <link rel="shortcut icon" href="{{ asset('images/favicon.png') }}" />
+        <link rel="apple-touch-icon" href="{{ asset('images/pmpb/apple-touch-icon.png') }}" />
+        <meta name="theme-color" content="#1b2183">
         <link rel="stylesheet" type="text/css" href="{{ asset('css/themes/' ~ themeName ~ '/bootstrap.min.css') }}" />
         <link rel="stylesheet" type="text/css" href="{{ asset('css/font-awesome.min.css') }}">
         <link rel="stylesheet" type="text/css" href="{{ asset('css/style.css') }}" />

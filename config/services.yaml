@@ -9,7 +9,7 @@
 parameters:
     locale: '%env(APP_LANGUAGE)%'
     version: '2.4-dev' # x-release-please-version
-    title: 'NovoSGA CE'
+    title: 'SGA – Prefeitura de Pereira Barreto'
     mercure_url: '%env(MERCURE_PUBLIC_URL)%'
     app.build_number: '%env(default::APP_BUILD_NUMBER)%'
     # https://symfony.com/doc/current/performance.html

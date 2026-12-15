@@ -1,33 +1,61 @@
-body {
-    padding-top: 40px;
-    padding-bottom: 40px;
-    background-color: #eee;
+/* Login — identidade visual da Prefeitura de Pereira Barreto */
+body.pmpb-login {
+    min-height: 100vh;
+    margin: 0;
+    background: radial-gradient(ellipse at center, #0e5cc8 0%, #0e4db4 35%, #1b2183 100%) fixed;
+}
+
+.login-wrapper {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
 }
 
 .form-signin {
-    max-width: 330px;
-    padding: 15px;
-    margin: 0 auto;
+    width: 100%;
+    max-width: 360px;
+    padding: 28px 28px 20px;
+    background: #fff;
+    border-radius: 10px;
+    border-top: 6px solid #d82018;
+    box-shadow: 0 18px 40px rgba(6, 12, 60, .45);
 }
 
-.form-signin .form-signin-heading {
-    margin-bottom: 1rem;
+#logo {
+    text-align: center;
+    margin-bottom: 1.25rem;
 }
 
-.form-signin .checkbox {
-    margin-bottom: 10px;
+#logo img {
+    height: 120px;
+    width: auto;
+    display: block;
+    margin: 0 auto .5rem;
 }
-.form-signin .checkbox {
-    font-weight: normal;
+
+#logo h1 {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    color: #1b2183;
 }
+
+#logo p {
+    margin: 0;
+    font-size: .8rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #5a6275;
+}
+
 .form-signin .form-control {
     position: relative;
     font-size: 16px;
-    height: auto;
-    padding: 10px;
-    -webkit-box-sizing: border-box;
-    -moz-box-sizing: border-box;
-    box-sizing: border-box;
+    padding: 10px 12px;
 }
 
 .form-signin .form-control:focus {
@@ -41,14 +69,21 @@ body {
 }
 
 .form-signin input[type="password"] {
-    margin-bottom: 10px;
+    margin-bottom: 14px;
     border-top-left-radius: 0;
     border-top-right-radius: 0;
 }
 
-/* login */
-#logo {
-    width: 270px;
-    height: 108px;
+.login-hint {
+    margin: 14px 0 0;
+    font-size: .78rem;
     text-align: center;
+    color: #6c7385;
+}
+
+.login-footer {
+    margin-top: 18px;
+    font-size: .8rem;
+    letter-spacing: .06em;
+    color: rgba(255, 255, 255, .75);
 }
