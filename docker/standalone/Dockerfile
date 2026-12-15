@@ -61,6 +61,11 @@ RUN apk add --no-cache supervisor curl \
     && mv "$SUPERCRONIC" "/usr/local/bin/${SUPERCRONIC}" \
     && ln -s "/usr/local/bin/${SUPERCRONIC}" /usr/local/bin/supercronic
 
+# Extensão LDAP (login pelo AD) e CA interna do AD (PMPB AD Control Center CA)
+RUN install-php-extensions ldap
+COPY docker/standalone/certs/pmpb-ad-ca.crt /usr/local/share/ca-certificates/pmpb-ad-ca.crt
+RUN update-ca-certificates
+
 COPY docker/standalone/start.sh docker/standalone/consumer.sh /usr/local/bin/
 COPY docker/standalone/config/supervisord.conf /etc/supervisord.conf
 COPY docker/standalone/config/crontab /etc/crontab
