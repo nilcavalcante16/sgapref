@@ -1,0 +1,102 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Service\PainelVideoService;
+use Novosga\Entity\PainelInterface;
+use Novosga\Entity\UsuarioInterface;
+use Novosga\Service\PainelServiceInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
+
+/**
+ * Tela de configuração do vídeo (YouTube) do painel — Prefeitura de Pereira
+ * Barreto. Fica sob /novosga.panel, então o AccessListener já exige o módulo
+ * Painel (ou admin), como as demais telas do módulo.
+ */
+#[Route('/novosga.panel/{id}/video', name: 'pmpb_painel_video', requirements: ['id' => '\d+'], methods: ['GET', 'POST'])]
+class PainelVideoController extends AbstractController
+{
+    public function __invoke(
+        Request $request,
+        PainelServiceInterface $painelService,
+        PainelVideoService $videoService,
+        int $id,
+    ): Response {
+        /** @var UsuarioInterface */
+        $usuario = $this->getUser();
+        $unidade = $usuario->getLotacao()?->getUnidade();
+
+        /** @var PainelInterface|null */
+        $painel = $painelService->getById($id);
+        if (!$painel || !$unidade || $painel->getUnidade()?->getId() !== $unidade->getId()) {
+            throw $this->createNotFoundException();
+        }
+
+        $saved = $videoService->load($painel);
+        $config = $saved ?? PainelVideoService::normalize([]);
+        $errors = [];
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('painel-video-' . $id, (string) $request->request->get('_token'))) {
+                throw $this->createAccessDeniedException();
+            }
+
+            $config = PainelVideoService::normalize([
+                'ativo' => $request->request->getBoolean('ativo'),
+                'youtube' => (string) $request->request->get('youtube', ''),
+                'reserva' => (string) $request->request->get('reserva', ''),
+                'tempo' => (int) $request->request->get('tempo', PainelVideoService::TEMPO_PADRAO),
+                'som' => $request->request->getBoolean('som'),
+            ]);
+
+            foreach (['youtube' => 'Vídeo principal', 'reserva' => 'Reserva'] as $campo => $nome) {
+                $valor = $config[$campo];
+                if ($valor === '') {
+                    if ($campo === 'youtube' && $config['ativo']) {
+                        $errors[$campo] = 'Informe o link para ativar o vídeo.';
+                    }
+                    continue;
+                }
+                if (PainelVideoService::isHandleLink($valor)) {
+                    $errors[$campo] = $nome . ': link de canal por @nome não funciona no painel. '
+                        . 'Use o ID do canal (começa com UC), em "Compartilhar canal → Copiar ID do canal".';
+                } elseif (!PainelVideoService::parseYouTube($valor)) {
+                    $errors[$campo] = $nome . ': link do YouTube não reconhecido.';
+                }
+            }
+
+            if (!$errors) {
+                $videoService->save($painel, $config);
+                $this->addFlash('success', 'Configuração de vídeo salva. Os painéis abertos se atualizam em até 1 minuto.');
+
+                return $this->redirectToRoute('pmpb_painel_video', ['id' => $id]);
+            }
+        }
+
+        $tipos = [
+            'list' => 'Playlist',
+            'video' => 'Vídeo ou transmissão ao vivo',
+            'channel' => 'Canal (mostra a live que estiver no ar)',
+        ];
+        $detectado = [];
+        foreach (['youtube', 'reserva'] as $campo) {
+            $parsed = PainelVideoService::parseYouTube($config[$campo]);
+            $detectado[$campo] = $parsed ? $tipos[$parsed['tipo']] : null;
+        }
+
+        return $this->render('painel/video.html.twig', [
+            'painel' => $painel,
+            'config' => $config,
+            'saved' => $saved !== null,
+            'errors' => $errors,
+            'detectado' => $detectado,
+            'tempoMin' => PainelVideoService::TEMPO_MIN,
+            'tempoMax' => PainelVideoService::TEMPO_MAX,
+        ]);
+    }
+}

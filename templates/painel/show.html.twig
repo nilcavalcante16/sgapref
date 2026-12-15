@@ -19,7 +19,9 @@
     data-mercure-url="{{ mercureUrl }}",
     data-base-url="{{ path('painel_show', { publicId: painel.publicId}) }}"
     data-public-id="{{ painel.publicId }}"
-    data-unidade-id="{{ painel.unidade.id }}">
+    data-unidade-id="{{ painel.unidade.id }}"
+    data-video="{{ video|json_encode }}"
+    data-video-url="{{ path('painel_video', { publicId: painel.publicId }) }}">
     <div id="painel">
         <div id="featured" :class="{ flash: isFlash }">
             <div id="video-wrap" ref="video" v-show="videoMode" :class="{ 'video-hidden': showTicket }"></div>

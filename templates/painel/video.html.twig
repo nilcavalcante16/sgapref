@@ -1,0 +1,117 @@
+{% extends "@NovosgaPanel/base.html.twig" %}
+
+{% block title %}Vídeo do painel{% endblock %}
+
+{% block body %}
+    <div class="d-flex">
+        <div>
+            <h1>
+                <i class="fa fa-youtube-play" aria-hidden="true"></i> Vídeo do painel
+            </h1>
+            <p>{{ painel.nome }} — vídeo do YouTube na área da senha; a cada chamada a senha aparece e depois o vídeo volta.</p>
+        </div>
+        <div class="ms-auto mt-3">
+            <a href="{{ path('painel_show', { publicId: painel.publicId }) }}" class="btn btn-outline-success ms-2" target="_blank">
+                <i class="fa fa-tv"></i>
+                Abrir painel
+            </a>
+        </div>
+    </div>
+
+    {% include 'flashMessages.html.twig' %}
+
+    {% if not saved %}
+        <div class="alert alert-info">
+            Este painel ainda não tem vídeo configurado aqui. Enquanto isso, ele aceita os parâmetros
+            na URL (<code>?youtube=</code>, <code>?reserva=</code>…). <strong>Depois de salvar, vale esta tela</strong>
+            e os parâmetros da URL são ignorados — o endereço da TV pode ficar como está.
+        </div>
+    {% endif %}
+
+    <form method="post" novalidate>
+        <input type="hidden" name="_token" value="{{ csrf_token('painel-video-' ~ painel.id) }}">
+
+        <div class="row">
+            <div class="col col-12 col-lg-7">
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" role="switch" id="video-ativo" name="ativo" value="1" {{ config.ativo ? 'checked' }}>
+                    <label class="form-check-label fw-semibold" for="video-ativo">Exibir vídeo no painel</label>
+                </div>
+
+                <div class="mb-3">
+                    <label for="video-youtube" class="form-label">Vídeo principal</label>
+                    <input type="text" class="form-control {{ errors.youtube is defined ? 'is-invalid' }}" id="video-youtube" name="youtube"
+                           value="{{ config.youtube }}" placeholder="https://www.youtube.com/playlist?list=…">
+                    {% if errors.youtube is defined %}
+                        <div class="invalid-feedback">{{ errors.youtube }}</div>
+                    {% elseif detectado.youtube %}
+                        <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.youtube }}</div>
+                    {% endif %}
+                    <div class="form-text">
+                        Link de uma playlist, de um vídeo, de uma live, ou o ID do canal (<code>UC…</code>) para mostrar
+                        a live que estiver no ar.
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="video-reserva" class="form-label">Reserva <span class="text-muted">(opcional)</span></label>
+                    <input type="text" class="form-control {{ errors.reserva is defined ? 'is-invalid' }}" id="video-reserva" name="reserva"
+                           value="{{ config.reserva }}" placeholder="https://www.youtube.com/playlist?list=…">
+                    {% if errors.reserva is defined %}
+                        <div class="invalid-feedback">{{ errors.reserva }}</div>
+                    {% elseif detectado.reserva %}
+                        <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.reserva }}</div>
+                    {% endif %}
+                    <div class="form-text">
+                        Toca quando o vídeo principal falha ou a live não está no ar. Se o principal for uma live,
+                        o painel confere a cada 3 minutos e volta para ela sozinho.
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-sm-6 mb-3">
+                        <label for="video-tempo" class="form-label">Tempo da senha na tela</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="video-tempo" name="tempo"
+                                   value="{{ config.tempo }}" min="{{ tempoMin }}" max="{{ tempoMax }}">
+                            <span class="input-group-text">segundos</span>
+                        </div>
+                    </div>
+                    <div class="col-sm-6 mb-3 d-flex align-items-end">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" role="switch" id="video-som" name="som" value="1" {{ config.som ? 'checked' }}>
+                            <label class="form-check-label" for="video-som">Vídeo com som</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col col-12 col-lg-4 offset-lg-1">
+                <div class="card border-secondary mb-4">
+                    <div class="card-body small">
+                        <h5 class="card-title fs-6"><i class="fa fa-info-circle text-primary"></i> Como funciona</h5>
+                        <ul class="ps-3 mb-0">
+                            <li class="mb-1">Vídeo gravado pausa enquanto a senha aparece e continua de onde parou; live continua rodando para não atrasar.</li>
+                            <li class="mb-1">Vídeos indisponíveis na playlist são pulados.</li>
+                            <li class="mb-1">Sem internet, o painel volta ao modo normal e tenta o vídeo de novo em 5 minutos.</li>
+                            <li class="mb-1">Os painéis abertos aplicam a mudança sozinhos em até 1 minuto.</li>
+                            <li>Vídeo com som exige o navegador da TV liberado para tocar sem clique.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center mt-4">
+            <button type="submit" class="btn btn-primary">
+                <i class="fa fa-check"></i>
+                Salvar
+            </button>
+
+            <a href="{{ path('novosga_panel_edit', { id: painel.id }) }}" class="btn btn-link text-decoration-none ms-2">
+                <i class="fa fa-chevron-left"></i>
+                Voltar ao painel
+            </a>
+        </div>
+    </form>
+{% endblock %}

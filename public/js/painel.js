@@ -7,8 +7,11 @@
     const POLL_INTERVAL = 8000;
     const SSE_RETRY_FROM_POLL = 60000;
     const MAX_HISTORY = 9;
-    // Modo vídeo (YouTube):
+    // Modo vídeo (YouTube): configurado no admin (Painéis → vídeo) ou, enquanto
+    // não houver configuração salva lá, pela URL:
     //   ?youtube=<playlist, vídeo, live ou canal>&reserva=<playlist ou vídeo>&tempo=<seg>&som=1
+    // De quanto em quanto tempo confere se a configuração do admin mudou
+    const VIDEO_CONFIG_CHECK = 60 * 1000;
     const VIDEO_API_TIMEOUT = 20000;
     const VIDEO_MAX_ERRORS = 5;
     const VIDEO_RETRY_RELOAD = 5 * 60 * 1000;
@@ -287,18 +290,65 @@
 
             /* ── Modo vídeo ─────────────────────────────────────── */
 
-            startVideo() {
+            /** Configuração do admin (data-video) ou, se nunca salva, a da URL. */
+            videoConfig() {
+                const admin = this.parseJson(this.$el.dataset.video);
+                if (admin) {
+                    return admin.ativo ? admin : null;
+                }
                 const params = new URLSearchParams(window.location.search);
-                const primary = parseYouTube(params.get('youtube'));
+                return {
+                    youtube: params.get('youtube'),
+                    reserva: params.get('reserva'),
+                    tempo: parseInt(params.get('tempo'), 10),
+                    som: params.get('som') === '1',
+                };
+            },
+
+            parseJson(text) {
+                try {
+                    return JSON.parse(text || 'null');
+                } catch (e) {
+                    return null;
+                }
+            },
+
+            /** Recarrega o painel quando a configuração de vídeo muda no admin. */
+            watchVideoConfig() {
+                const url = this.$el.dataset.videoUrl;
+                if (!url) {
+                    return;
+                }
+                const current = JSON.stringify(this.parseJson(this.$el.dataset.video));
+                setInterval(() => {
+                    fetch(url, { cache: 'no-store' })
+                        .then((r) => {
+                            if (!r.ok) throw new Error('HTTP ' + r.status);
+                            return r.json();
+                        })
+                        .then((cfg) => {
+                            if (JSON.stringify(cfg) !== current) {
+                                console.info('[painel] configuração de vídeo mudou, recarregando');
+                                window.location.reload();
+                            }
+                        })
+                        .catch((e) => console.warn('[painel] config vídeo:', e.message));
+                }, VIDEO_CONFIG_CHECK);
+            },
+
+            startVideo() {
+                this.watchVideoConfig();
+                const cfg = this.videoConfig();
+                const primary = cfg ? parseYouTube(cfg.youtube) : null;
                 if (!primary) {
                     return;
                 }
-                const tempo = parseInt(params.get('tempo'), 10);
+                const tempo = parseInt(cfg.tempo, 10);
                 this.ticketSeconds = tempo > 0 ? tempo : 10;
-                this.videoMuted = params.get('som') !== '1';
+                this.videoMuted = !cfg.som;
                 this.sources = {
                     primary,
-                    reserve: parseYouTube(params.get('reserva')),
+                    reserve: parseYouTube(cfg.reserva),
                 };
                 this.currentSource = null;
                 this.isLive = false;

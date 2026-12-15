@@ -15,6 +15,7 @@ namespace App\Controller;
 
 use App\Entity\Painel;
 use App\Entity\PainelSenha;
+use App\Service\PainelVideoService;
 use Doctrine\ORM\EntityManagerInterface;
 use Novosga\Entity\PainelServicoInterface;
 use Novosga\Entity\ServicoInterface;
@@ -37,13 +38,30 @@ class PainelController extends AbstractController
         Painel $painel,
         ParameterBagInterface $params,
         PainelServiceInterface $painelService,
+        PainelVideoService $videoService,
     ): Response {
 
         return $this->render('painel/show.html.twig', [
             'painel' => $painel,
             'mercureUrl' => $params->get('mercure_url'),
             'settings' => $painelService->loadSettings($painel),
+            'video' => $videoService->load($painel),
         ]);
+    }
+
+    /**
+     * Configuração de vídeo do painel (null se nunca configurada no admin).
+     * O painel consulta periodicamente e se recarrega quando ela muda.
+     */
+    #[Route('/{publicId:painel}/video', name: 'video', methods: ['GET'])]
+    public function video(
+        Painel $painel,
+        PainelVideoService $videoService,
+    ): Response {
+        $response = $this->json($videoService->load($painel));
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
     }
 
     #[Route('/{publicId:painel}/data', name: 'data', methods: ['GET'])]
