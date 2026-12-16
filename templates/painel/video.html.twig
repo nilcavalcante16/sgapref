@@ -171,6 +171,9 @@
                         {% else %}
                             <p class="text-muted mb-2">Nenhum vídeo na pasta.</p>
                         {% endif %}
+                        <a href="{{ path('pmpb_painel_videos_index') }}" class="btn btn-sm btn-outline-primary w-100 mb-2">
+                            <i class="fa fa-folder-open"></i> Gerenciar vídeos
+                        </a>
                         <p class="text-muted mb-0">
                             Pasta <code>/opt/novosga/videos</code> no servidor; vale para todos os painéis.
                             Tocam em ordem de nome (use <code>01-</code>, <code>02-</code>…).

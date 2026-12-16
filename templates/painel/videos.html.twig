@@ -1,0 +1,237 @@
+{% extends "@NovosgaPanel/base.html.twig" %}
+
+{% block title %}Vídeos do painel{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ asset('css/painel-videos.css') }}">
+{% endblock %}
+
+{% block body %}
+<div id="videos-app"
+     data-lista-url="{{ path('pmpb_painel_videos_lista') }}"
+     data-upload-url="{{ path('pmpb_painel_videos_upload') }}"
+     data-cancelar-url="{{ path('pmpb_painel_videos_upload_cancelar') }}"
+     data-renomear-url="{{ path('pmpb_painel_videos_renomear') }}"
+     data-remover-url="{{ path('pmpb_painel_videos_remover') }}"
+     data-ordenar-url="{{ path('pmpb_painel_videos_ordenar') }}"
+     data-base-url="{{ app.request.basePath }}/"
+     data-csrf="{{ csrf_token(csrfId) }}"
+     data-pedaco="{{ pedaco }}"
+     data-extensoes="{{ extensoes|json_encode }}">
+
+    <div class="d-flex flex-wrap align-items-start gap-2">
+        <div>
+            <h1><i class="fa fa-folder-open" aria-hidden="true"></i> Vídeos do painel</h1>
+            <p class="mb-2">Vídeos guardados no servidor, para as TVs dos painéis tocarem sem internet. Valem para todos os painéis.</p>
+        </div>
+        <div class="ms-auto mt-3">
+            <a href="{{ path('novosga_panel_index') }}" class="btn btn-link text-decoration-none">
+                <i class="fa fa-chevron-left"></i> Painéis
+            </a>
+        </div>
+    </div>
+
+    {% if not gravavel %}
+        <div class="alert alert-warning">
+            A pasta de vídeos está somente leitura no servidor: dá para ver a lista, mas não enviar, renomear nem remover.
+        </div>
+    {% endif %}
+
+    {% verbatim %}
+    <div class="row g-3 mb-3">
+        <div class="col-sm-4">
+            <div class="card h-100"><div class="card-body py-2">
+                <div class="text-muted small">Vídeos</div>
+                <div class="fs-4 fw-semibold" v-text="videos.length"></div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card h-100"><div class="card-body py-2">
+                <div class="text-muted small">Duração total</div>
+                <div class="fs-4 fw-semibold" v-text="duracaoTotal"></div>
+            </div></div>
+        </div>
+        <div class="col-sm-4">
+            <div class="card h-100"><div class="card-body py-2">
+                <div class="text-muted small d-flex">
+                    <span>Espaço no servidor</span>
+                    <span class="ms-auto" v-text="tamanho(disco.livre) + ' livres'"></span>
+                </div>
+                <div class="progress mt-2" style="height: 8px" :title="'Vídeos: ' + tamanho(totalVideos)">
+                    <div class="progress-bar" :class="usoDisco > 90 ? 'bg-danger' : (usoDisco > 75 ? 'bg-warning' : '')" :style="{ width: usoDisco + '%' }"></div>
+                </div>
+                <div class="small text-muted mt-1" v-text="'Vídeos ocupam ' + tamanho(totalVideos)"></div>
+            </div></div>
+        </div>
+    </div>
+
+    <div v-if="gravavel" class="pv-drop mb-3" :class="{ 'pv-drop-ativo': arrastandoArquivo }"
+         @dragenter.prevent="arrastandoArquivo = true" @dragover.prevent="arrastandoArquivo = true"
+         @dragleave.prevent="arrastandoArquivo = false" @drop.prevent="soltarArquivos"
+         @click="$refs.arquivo.click()" role="button" tabindex="0" @keydown.enter="$refs.arquivo.click()">
+        <i class="fa fa-cloud-upload fa-2x text-primary"></i>
+        <div class="fw-semibold mt-1">Arraste vídeos para cá ou clique para escolher</div>
+        <div class="small text-muted">
+            Formatos: <span v-text="extensoes.join(', ')"></span>.
+            Para a TV com Raspberry Pi 3, prefira MP4 (H.264) em até 720p.
+        </div>
+        <input ref="arquivo" type="file" multiple class="d-none" :accept="extensoes.map(e => '.' + e).join(',')" @change="escolherArquivos">
+    </div>
+
+    <div v-if="envios.length" class="card mb-3">
+        <div class="card-header d-flex align-items-center">
+            <strong>Envios</strong>
+            <button v-if="enviosConcluidos" class="btn btn-sm btn-link ms-auto" @click="limparEnvios">Limpar concluídos</button>
+        </div>
+        <ul class="list-group list-group-flush">
+            <li v-for="e in envios" :key="e.id" class="list-group-item">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa" :class="{ 'fa-check-circle text-success': e.estado === 'ok', 'fa-exclamation-circle text-danger': e.estado === 'erro', 'fa-circle-o-notch fa-spin text-primary': e.estado === 'enviando', 'fa-clock-o text-muted': e.estado === 'fila', 'fa-ban text-muted': e.estado === 'cancelado' }"></i>
+                    <span class="text-break" v-text="e.nomeFinal || e.arquivo.name"></span>
+                    <span class="ms-auto small text-muted text-nowrap" v-text="descricaoEnvio(e)"></span>
+                    <button v-if="e.estado === 'enviando' || e.estado === 'fila'" class="btn btn-sm btn-outline-secondary" @click="cancelarEnvio(e)" title="Cancelar">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+                <div v-if="e.estado === 'enviando' || e.estado === 'fila'" class="progress mt-2" style="height: 6px">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" :style="{ width: e.progresso + '%' }"></div>
+                </div>
+                <div v-if="e.erro" class="small text-danger mt-1" v-text="e.erro"></div>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Ordem de exibição</strong>
+            <span class="small text-muted">— arraste as linhas ou use as setas; o painel toca de cima para baixo.</span>
+            <div class="ms-auto d-flex gap-2" v-if="ordemAlterada">
+                <button class="btn btn-sm btn-outline-secondary" @click="desfazerOrdem">Desfazer</button>
+                <button class="btn btn-sm btn-primary" @click="salvarOrdem" :disabled="ocupado">
+                    <i class="fa fa-check"></i> Salvar ordem
+                </button>
+            </div>
+        </div>
+
+        <div v-if="carregando" class="card-body text-muted"><i class="fa fa-circle-o-notch fa-spin"></i> Carregando…</div>
+        <div v-else-if="!videos.length" class="card-body text-muted text-center py-5">
+            <i class="fa fa-film fa-2x d-block mb-2"></i>
+            Nenhum vídeo ainda. Envie o primeiro aqui em cima.
+        </div>
+
+        <div v-else class="table-responsive">
+            <table class="table table-hover align-middle mb-0 pv-tabela">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 3.5rem">#</th>
+                        <th style="width: 9rem"></th>
+                        <th>Nome</th>
+                        <th class="text-nowrap">Duração</th>
+                        <th class="text-nowrap">Resolução</th>
+                        <th class="text-nowrap">Tamanho</th>
+                        <th class="text-nowrap">Enviado em</th>
+                        <th class="text-end"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="(v, i) in videos" :key="v.nome"
+                        :draggable="gravavel && editando !== v.nome"
+                        @dragstart="arrastarInicio(i, $event)" @dragover.prevent="arrastarSobre(i)" @dragend="arrastarFim"
+                        :class="{ 'pv-arrastando': arrastando === i }">
+                        <td class="text-nowrap">
+                            <i v-if="gravavel" class="fa fa-bars text-muted pv-alca" title="Arraste para mudar a ordem"></i>
+                            <span class="ms-1" v-text="i + 1"></span>
+                        </td>
+                        <td>
+                            <div class="pv-thumb" @click="assistir(v)" title="Assistir">
+                                <video :src="url(v) + '#t=2'" preload="metadata" muted playsinline @loadedmetadata="metadados(v, $event)" @error="v.defeito = true"></video>
+                                <i class="fa fa-play-circle pv-play"></i>
+                            </div>
+                        </td>
+                        <td>
+                            <form v-if="editando === v.nome" class="d-flex gap-1" @submit.prevent="salvarNome(v)">
+                                <input ref="campoNome" class="form-control form-control-sm" v-model="novoNome" @keydown.esc="editando = null" maxlength="120">
+                                <button class="btn btn-sm btn-primary" :disabled="ocupado" title="Salvar"><i class="fa fa-check"></i></button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @click="editando = null" title="Cancelar"><i class="fa fa-times"></i></button>
+                            </form>
+                            <template v-else>
+                                <span class="text-break fw-semibold" v-text="v.nome"></span>
+                                <div v-if="v.defeito" class="small text-danger"><i class="fa fa-exclamation-triangle"></i> O navegador não conseguiu abrir este vídeo; a TV deve pular ele.</div>
+                            </template>
+                        </td>
+                        <td class="text-nowrap" v-text="v.duracao != null ? relogio(v.duracao) : '…'"></td>
+                        <td class="text-nowrap">
+                            <span v-if="v.largura" v-text="v.largura + '×' + v.altura"></span>
+                            <span v-else class="text-muted">…</span>
+                            <span v-if="v.altura > 720" class="badge bg-warning text-dark ms-1" title="Acima de 720p pode travar no Raspberry Pi 3">pesado</span>
+                        </td>
+                        <td class="text-nowrap" v-text="tamanho(v.tamanho)"></td>
+                        <td class="text-nowrap small" v-text="data(v.modificado)"></td>
+                        <td class="text-end text-nowrap">
+                            <template v-if="gravavel">
+                                <button class="btn btn-sm btn-outline-secondary" :disabled="i === 0 || ocupado" @click="mover(i, -1)" title="Subir"><i class="fa fa-arrow-up"></i></button>
+                                <button class="btn btn-sm btn-outline-secondary" :disabled="i === videos.length - 1 || ocupado" @click="mover(i, 1)" title="Descer"><i class="fa fa-arrow-down"></i></button>
+                                <button class="btn btn-sm btn-outline-secondary ms-2" :disabled="ocupado || ordemAlterada" @click="editar(v)" :title="ordemAlterada ? 'Salve a ordem antes' : 'Renomear'"><i class="fa fa-pencil"></i></button>
+                                <button class="btn btn-sm btn-outline-danger" :disabled="ocupado || ordemAlterada" @click="confirmarRemover(v)" :title="ordemAlterada ? 'Salve a ordem antes' : 'Remover'"><i class="fa fa-trash"></i></button>
+                            </template>
+                            <a class="btn btn-sm btn-outline-secondary ms-2" :href="url(v)" :download="v.nome" title="Baixar"><i class="fa fa-download"></i></a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <p class="small text-muted mt-3">
+        Os painéis abertos percebem as mudanças em até 1 minuto. Também dá para copiar arquivos direto para
+        <code>/opt/novosga/videos</code> no servidor.
+    </p>
+
+    <div class="modal fade" ref="modalVideo" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content bg-dark text-white">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title text-break" v-text="assistindo ? assistindo.nome : ''"></h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <video v-if="assistindo" ref="player" :src="url(assistindo)" controls autoplay class="w-100 d-block" style="max-height: 75vh"></video>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" ref="modalRemover" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Remover vídeo</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                </div>
+                <div class="modal-body" v-if="removendo">
+                    Remover <strong class="text-break" v-text="removendo.nome"></strong>
+                    (<span v-text="tamanho(removendo.tamanho)"></span>) do servidor?
+                    As TVs param de exibi-lo. <strong>Não dá para desfazer.</strong>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-danger" @click="remover" :disabled="ocupado"><i class="fa fa-trash"></i> Remover</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3">
+        <div v-for="t in avisos" :key="t.id" class="toast show align-items-center border-0" :class="t.erro ? 'text-bg-danger' : 'text-bg-success'" role="alert">
+            <div class="d-flex">
+                <div class="toast-body" v-text="t.texto"></div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" @click="fecharAviso(t)" aria-label="Fechar"></button>
+            </div>
+        </div>
+    </div>
+    {% endverbatim %}
+</div>
+
+<script src="{{ asset('js/painel-videos.js') }}" defer></script>
+{% endblock %}

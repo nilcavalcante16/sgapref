@@ -1,4 +1,4 @@
-{# Sobrescreve o template do novosga/panel-bundle (Prefeitura de Pereira Barreto): botão de vídeo na lista. #}
+{# Sobrescreve o template do novosga/panel-bundle (Prefeitura de Pereira Barreto): botões de vídeo e de gestão dos vídeos. #}
 {% extends "@NovosgaPanel/base.html.twig" %}
 
 {% trans_default_domain 'NovosgaPanelBundle' %}
@@ -12,6 +12,10 @@
             <p>{{ 'subtitle'|trans }}</p>
         </div>
         <div class="ms-auto mt-3">
+            <a href="{{ path('pmpb_painel_videos_index') }}" class="btn btn-outline-primary me-1">
+                <i class="fa fa-folder-open"></i>
+                Vídeos
+            </a>
             <a href="{{ path('novosga_panel_new') }}" class="btn btn-primary">
                 <i class="fa fa-plus"></i>
                 {{ 'button.new_painel'|trans }}
