@@ -1,0 +1,33 @@
+#!/bin/bash
+# Totem de autoatendimento do SGA — Prefeitura de Pereira Barreto.
+# Chromium em quiosque no /totem. Iniciado pelo ~/.config/labwc/autostart via
+# lwrespawn, que reabre se fechar.
+#
+# Impressão: --kiosk-printing imprime sem diálogo na impressora padrão do CUPS.
+# Sem impressora cadastrada, a senha vira PDF em ~/Downloads. Quando chegar a
+# térmica, cadastrá-la no CUPS como padrão (lpadmin -d).
+
+TOTEM_URL="https://192.168.15.130/totem"
+SGA_HOST=192.168.15.130
+PERFIL="$HOME/.config/chromium"
+
+# Espera o Wi-Fi chegar ao SGA
+for i in $(seq 1 60); do
+    (exec 3<>/dev/tcp/$SGA_HOST/443) 2>/dev/null && break
+    sleep 2
+done
+
+# Fechado à força (luz caiu): não mostrar "Restaurar páginas?"
+PREF="$PERFIL/Default/Preferences"
+if [ -f "$PREF" ]; then
+    sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$PREF"
+fi
+
+exec chromium \
+    --kiosk --kiosk-printing \
+    --noerrdialogs --disable-infobars --no-first-run \
+    --password-store=basic \
+    --disable-features=Translate,WebRtcPipeWireCamera \
+    --check-for-update-interval=31536000 \
+    --disable-pinch --overscroll-history-navigation=0 \
+    "$TOTEM_URL"

@@ -1,0 +1,45 @@
+*PPD-Adobe: "4.3"
+*% Bematech MP-4200 TH (modo ESC/POS), papel 80 mm, para o totem do SGA.
+*% Prefeitura de Pereira Barreto. Filtro: /usr/lib/cups/filter/pmpb-escpos
+*FormatVersion: "4.3"
+*FileVersion: "1.0"
+*LanguageVersion: English
+*LanguageEncoding: ISOLatin1
+*PCFileName: "BEMASGA.PPD"
+*Manufacturer: "Bematech"
+*Product: "(MP-4200 TH)"
+*ModelName: "Bematech MP-4200 TH ESC/POS (SGA)"
+*ShortNickName: "Bematech MP-4200 TH SGA"
+*NickName: "Bematech MP-4200 TH ESC/POS (SGA)"
+*PSVersion: "(3010.000) 0"
+*LanguageLevel: "3"
+*ColorDevice: False
+*DefaultColorSpace: Gray
+*FileSystem: False
+*Throughput: "1"
+*LandscapeOrientation: Plus90
+*TTRasterizer: Type42
+*cupsVersion: 2.4
+*cupsManualCopies: False
+*cupsFilter2: "application/pdf application/vnd.cups-raw 0 pmpb-escpos"
+
+*OpenUI *PageSize/Papel: PickOne
+*OrderDependency: 10 AnySetup *PageSize
+*DefaultPageSize: Senha80x130
+*PageSize Senha80x130/Senha 80x130 mm: "<</PageSize[227 369]/ImagingBBox null>>setpagedevice"
+*PageSize Rolo80x297/Rolo 80x297 mm: "<</PageSize[227 842]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageSize
+
+*OpenUI *PageRegion: PickOne
+*OrderDependency: 10 AnySetup *PageRegion
+*DefaultPageRegion: Senha80x130
+*PageRegion Senha80x130/Senha 80x130 mm: "<</PageSize[227 369]/ImagingBBox null>>setpagedevice"
+*PageRegion Rolo80x297/Rolo 80x297 mm: "<</PageSize[227 842]/ImagingBBox null>>setpagedevice"
+*CloseUI: *PageRegion
+
+*DefaultImageableArea: Senha80x130
+*ImageableArea Senha80x130/Senha 80x130 mm: "0 0 227 369"
+*ImageableArea Rolo80x297/Rolo 80x297 mm: "0 0 227 842"
+*DefaultPaperDimension: Senha80x130
+*PaperDimension Senha80x130/Senha 80x130 mm: "227 369"
+*PaperDimension Rolo80x297/Rolo 80x297 mm: "227 842"

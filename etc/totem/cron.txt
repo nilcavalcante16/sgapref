@@ -1,0 +1,5 @@
+# /etc/cron.d/totem-reboot
+30 6 * * 1-5 root /usr/sbin/shutdown -r now "Reinicio diario do totem"
+
+# crontab do usuario prefeitura
+10 17 * * * /home/prefeitura/.local/bin/totem-tela off

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Desliga/liga a tela do totem por DPMS (o monitor dorme, a saída continua
+# ativa). Uso: totem-tela off|on
+# Não usar "wlr-randr --off": no Pi 3 com labwc a HDMI não volta sem reiniciar.
+# Agendado no crontab do prefeitura: off às 17h10 todo dia; o reboot das 6h30
+# (seg–sex, /etc/cron.d/totem-reboot) liga de novo.
+export WAYLAND_DISPLAY=wayland-0 XDG_RUNTIME_DIR=/run/user/$(id -u)
+exec wlopm --"${1:-off}" "*"

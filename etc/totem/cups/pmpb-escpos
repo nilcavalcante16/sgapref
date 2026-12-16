@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+# Filtro CUPS: PDF -> ESC/POS (imagem raster + corte) para miniimpressora
+# térmica 80 mm (Bematech MP-4200 TH em modo ESC/POS) — Prefeitura de
+# Pereira Barreto. Usado pela fila "Bematech" do totem do SGA.
+#
+# Cada página do PDF é renderizada a 203 dpi, recortada no conteúdo (corta as
+# margens em branco, economiza papel), centralizada em 576 pontos (72 mm) e
+# enviada com GS v 0; no fim de cada página avança e corta.
+#
+# Argumentos CUPS: job user title copies options [arquivo]
+import io, os, subprocess, sys, tempfile
+from PIL import Image, ImageOps
+
+LARGURA = 576      # pontos imprimíveis (72 mm a 8 pontos/mm)
+DPI = 203
+FAIXA = 96         # linhas por comando GS v 0
+MARGEM = 8         # pontos de folga em volta do conteúdo
+
+
+def log(msg):
+    sys.stderr.write(f"INFO: {msg}\n")
+
+
+def paginas(pdf):
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["pdftoppm", "-r", str(DPI), "-gray", "-png", pdf, os.path.join(tmp, "p")], check=True)
+        for nome in sorted(os.listdir(tmp)):
+            with Image.open(os.path.join(tmp, nome)) as im:
+                yield im.convert("L")
+
+
+def prepara(im):
+    # Recorta no conteúdo (tudo que não é branco)
+    caixa = ImageOps.invert(im).point(lambda v: 255 if v > 24 else 0).getbbox()
+    if not caixa:
+        return None
+    x0, y0, x1, y1 = caixa
+    im = im.crop((max(0, x0 - MARGEM), max(0, y0 - MARGEM), min(im.width, x1 + MARGEM), min(im.height, y1 + MARGEM)))
+    if im.width > LARGURA:
+        im = im.resize((LARGURA, round(im.height * LARGURA / im.width)), Image.LANCZOS)
+    tela = Image.new("L", (LARGURA, im.height), 255)
+    tela.paste(im, ((LARGURA - im.width) // 2, 0))
+    # 1 bit com pontilhado (brasão em tons de cinza fica legível)
+    return tela.convert("1")
+
+
+def escpos(im):
+    out = io.BytesIO()
+    larg_bytes = LARGURA // 8
+    # PIL "1": 0 = preto. ESC/POS: bit 1 = ponto impresso.
+    dados = ImageOps.invert(im.convert("L")).convert("1").tobytes()
+    for y in range(0, im.height, FAIXA):
+        h = min(FAIXA, im.height - y)
+        out.write(b"\x1dv0\x00" + bytes([larg_bytes & 255, larg_bytes >> 8, h & 255, h >> 8]))
+        out.write(dados[y * larg_bytes:(y + h) * larg_bytes])
+    out.write(b"\n" * 4 + b"\x1dVB\x00")   # avança e corte parcial
+    return out.getvalue()
+
+
+def main():
+    args = sys.argv
+    if len(args) < 6:
+        sys.stderr.write("Uso: pmpb-escpos job user title copies options [arquivo]\n")
+        return 1
+    copias = max(1, int(args[4] or 1))
+    if len(args) > 6:
+        pdf = args[6]
+        tmp = None
+    else:
+        tmp = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+        tmp.write(sys.stdin.buffer.read())
+        tmp.close()
+        pdf = tmp.name
+    try:
+        saida = sys.stdout.buffer
+        saida.write(b"\x1b@")   # reinicia a impressora
+        n = 0
+        for pagina in paginas(pdf):
+            im = prepara(pagina)
+            if im is None:
+                continue
+            bloco = escpos(im)
+            for _ in range(copias):
+                saida.write(bloco)
+            n += 1
+        saida.flush()
+        log(f"{n} página(s) enviadas")
+    finally:
+        if tmp:
+            os.unlink(tmp.name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
