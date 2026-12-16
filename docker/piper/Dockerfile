@@ -10,7 +10,8 @@
 FROM python:3.12-slim
 
 ARG PIPER_VERSION=1.9.2
-ARG PIPER_VOICE=pt_BR-faber-medium
+# cadu: escolhida ouvindo na TV (2026-12-16); a faber engolia "á" e o último "um"
+ARG PIPER_VOICE=pt_BR-cadu-medium
 
 ENV PIPER_VOICE=${PIPER_VOICE}
 
