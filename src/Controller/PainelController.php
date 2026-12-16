@@ -131,6 +131,15 @@ class PainelController extends AbstractController
             ->getQuery()
             ->getResult();
 
-        return $this->json($senhas);
+        // Rota pública (TV, sem login): não expõe dados pessoais do cliente.
+        // A API autenticada (/api/unidades/{id}/painel) continua com eles.
+        $publico = array_map(function (PainelSenha $senha): array {
+            $dados = $senha->jsonSerialize();
+            unset($dados['nomeCliente'], $dados['documentoCliente']);
+
+            return $dados;
+        }, $senhas);
+
+        return $this->json($publico);
     }
 }
