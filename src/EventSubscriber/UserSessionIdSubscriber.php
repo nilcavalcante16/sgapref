@@ -44,7 +44,14 @@ class UserSessionIdSubscriber implements EventSubscriberInterface
 
         /** @var Usuario */
         $user = $event->getUser();
-        $sessionId = $this->requestStack->getSession()->getId();
+        // No login automático ("manter conectado") a sessão ainda não foi
+        // iniciada e getId() voltaria "": o SessionListener acharia depois
+        // que é outra sessão e deslogaria (apagando o cookie de lembrar).
+        $session = $this->requestStack->getSession();
+        if (!$session->isStarted()) {
+            $session->start();
+        }
+        $sessionId = $session->getId();
 
         $user->setSessionId($sessionId);
         $user->setUltimoAcesso(\DateTime::createFromImmutable($this->clock->now()));
@@ -57,7 +64,9 @@ class UserSessionIdSubscriber implements EventSubscriberInterface
     public static function getSubscribedEvents(): array
     {
         return [
-            LoginSuccessEvent::class => 'onLoginSuccess',
+            // Depois do SessionStrategyListener (que troca o id da sessão no
+            // login), para gravar o id que vale de fato.
+            LoginSuccessEvent::class => ['onLoginSuccess', -100],
         ];
     }
 }
