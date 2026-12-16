@@ -152,6 +152,7 @@ class TotemController extends AbstractController
             'tempo_inativo' => $dados['tempo_inativo'] ?? 0,
             'tempo_senha' => $dados['tempo_senha'] ?? 0,
             'tempo_erro' => $dados['tempo_erro'] ?? 0,
+            'teclado' => !empty($dados['teclado']),
         ]);
 
         $this->logger->info(sprintf(

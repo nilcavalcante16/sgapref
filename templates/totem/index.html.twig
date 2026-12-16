@@ -15,7 +15,8 @@
      data-csrf="{{ csrf_token(csrfId) }}"
      data-tempo-inativo="{{ config.tempo_inativo * 1000 }}"
      data-tempo-senha="{{ config.tempo_senha * 1000 }}"
-     data-tempo-erro="{{ config.tempo_erro * 1000 }}">
+     data-tempo-erro="{{ config.tempo_erro * 1000 }}"
+     data-teclado="{{ config.teclado ? 1 : 0 }}">
 
     <header class="totem-header">
         <img src="{{ asset('images/pmpb/brasao-navbar.png') }}" alt="Brasão de Pereira Barreto">
@@ -35,13 +36,19 @@
             {% endif %}
             <div class="grade">
                 {% for s in servicos %}
-                    <button type="button" class="botao-servico" data-servico="{{ s.id }}" data-nome="{{ s.nome }}">
+                    {% set tecla = config.teclado and loop.index <= 10 ? loop.index % 10 : null %}
+                    <button type="button" class="botao-servico" data-servico="{{ s.id }}" data-nome="{{ s.nome }}"
+                            {% if tecla is not null %}data-tecla="{{ tecla }}"{% endif %}>
+                        {% if tecla is not null %}<span class="tecla" aria-hidden="true">{{ tecla }}</span>{% endif %}
                         <span class="sigla">{{ s.sigla }}</span>
                         <span class="nome">{{ s.nome }}</span>
                         {% if s.descricao %}<span class="descricao">{{ s.descricao }}</span>{% endif %}
                     </button>
                 {% endfor %}
             </div>
+            {% if config.teclado and servicos is not empty %}
+                <p class="dica-teclado"><i class="fa fa-keyboard-o"></i> Digite o número do serviço no teclado</p>
+            {% endif %}
         </section>
 
         {# 2. Normal ou preferencial #}
@@ -50,13 +57,16 @@
             <p class="servico-escolhido">Serviço: <strong id="servico-escolhido"></strong></p>
             <div class="grade grade-prioridade">
                 {% for p in prioridades %}
-                    <button type="button" class="botao-prioridade {{ p.preferencial ? 'preferencial' : 'normal' }}" data-prioridade="{{ p.id }}">
+                    {% set tecla = config.teclado and loop.index <= 10 ? loop.index % 10 : null %}
+                    <button type="button" class="botao-prioridade {{ p.preferencial ? 'preferencial' : 'normal' }}" data-prioridade="{{ p.id }}"
+                            {% if tecla is not null %}data-tecla="{{ tecla }}"{% endif %}>
+                        {% if tecla is not null %}<span class="tecla" aria-hidden="true">{{ tecla }}</span>{% endif %}
                         <span class="nome"><i class="fa {{ p.preferencial ? 'fa-wheelchair' : 'fa-user' }}"></i> {{ p.nome }}</span>
                         {% if p.descricao %}<span class="descricao">{{ p.descricao }}</span>{% endif %}
                     </button>
                 {% endfor %}
             </div>
-            <button type="button" class="botao-voltar" id="voltar"><i class="fa fa-arrow-left"></i> Voltar</button>
+            <button type="button" class="botao-voltar" id="voltar"><i class="fa fa-arrow-left"></i> Voltar{% if config.teclado %} <span class="tecla-voltar">(tecla &minus;)</span>{% endif %}</button>
         </section>
 
         {# 3. Senha emitida #}

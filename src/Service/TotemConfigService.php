@@ -50,7 +50,7 @@ class TotemConfigService
      *     servicos_ordem: list<int>, servicos_ocultos: list<int>,
      *     prioridades: array<int, array{oculta: bool, nome: string, descricao: string}>,
      *     textos: array<string, string>,
-     *     tempo_inativo: int, tempo_senha: int, tempo_erro: int
+     *     tempo_inativo: int, tempo_senha: int, tempo_erro: int, teclado: bool
      * }
      */
     public function load(UnidadeInterface $unidade): array
@@ -168,6 +168,8 @@ class TotemConfigService
             'tempo_inativo' => $tempo($value['tempo_inativo'] ?? 0, self::TEMPO_INATIVO),
             'tempo_senha' => $tempo($value['tempo_senha'] ?? 0, self::TEMPO_SENHA),
             'tempo_erro' => $tempo($value['tempo_erro'] ?? 0, self::TEMPO_ERRO),
+            // Números nos botões e escolha pelo teclado numérico (1–9 e 0 = 10º).
+            'teclado' => (bool) ($value['teclado'] ?? true),
         ];
     }
 }

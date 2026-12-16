@@ -170,6 +170,26 @@
             </div>
         </div>
 
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa fa-keyboard-o"></i> Teclado numérico</div>
+            <div class="card-body">
+                <div class="form-check">
+                    <input type="hidden" name="teclado" value="0">
+                    <input class="form-check-input" type="checkbox" name="teclado" value="1" id="totem-teclado" {{ config.teclado ? 'checked' }}>
+                    <label class="form-check-label" for="totem-teclado">
+                        Mostrar números nos botões e permitir escolher pelo teclado numérico
+                    </label>
+                </div>
+                <div class="form-text">
+                    Os botões ganham os números 1 a 9 e 0 (o 10º), na ordem da lista acima. A tecla &minus;, Backspace ou Esc volta.
+                    Dá para usar junto com a tela touch.
+                    {% if totalServicosVisiveis > 10 %}
+                        <span class="text-danger">Há {{ totalServicosVisiveis }} serviços visíveis: só os 10 primeiros têm número.</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
         <div class="mb-4">
             <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Salvar</button>
         </div>

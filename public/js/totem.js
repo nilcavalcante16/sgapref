@@ -23,7 +23,9 @@
     let timerVolta = null
 
     const telas = document.querySelectorAll('.tela')
+    let telaDesde = 0   // quando a tela atual apareceu (para o teclado)
     const mostra = (id, voltaEm) => {
+        telaDesde = Date.now()
         telas.forEach(t => t.classList.toggle('ativa', t.id === id))
         clearTimeout(timerVolta)
         if (voltaEm) {
@@ -99,6 +101,72 @@
         } finally {
             ocupado = false
         }
+    }
+
+    // Teclado numérico (enquanto não há tela touch): 1–9 e 0 escolhem o botão
+    // com aquele número; "−", Backspace ou Esc voltam. Funciona com o Num Lock
+    // ligado ou desligado.
+    if (raiz.dataset.teclado === '1') {
+        // Ignora teclas logo depois de trocar de tela, para um toque duplo não
+        // escolher duas coisas; na senha emitida, espera mais.
+        const TRAVA = 300
+        const TRAVA_APOS_SENHA = 1500
+
+        const digito = (e) => {
+            if (/^[0-9]$/.test(e.key)) {
+                return e.key
+            }
+            const m = /^Numpad([0-9])$/.exec(e.code)
+            return m ? m[1] : null
+        }
+        const ehVoltar = (e) => ['Escape', 'Backspace', '-'].includes(e.key) || e.code === 'NumpadSubtract'
+
+        const aperta = (botao) => {
+            botao.classList.add('pressionado')
+            setTimeout(() => botao.classList.remove('pressionado'), 150)
+            botao.click()
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
+                return
+            }
+            const tela = document.querySelector('.tela.ativa')?.id
+            const d = digito(e)
+            if (d === null && !ehVoltar(e)) {
+                return
+            }
+            e.preventDefault()
+            const trava = tela === 'tela-senha' ? TRAVA_APOS_SENHA : TRAVA
+            if (ocupado || tela === 'tela-aguarde' || Date.now() - telaDesde < trava) {
+                return
+            }
+
+            if (tela === 'tela-prioridade') {
+                if (ehVoltar(e)) {
+                    inicio()
+                    return
+                }
+                const botao = document.querySelector(`.botao-prioridade[data-tecla="${d}"]`)
+                if (botao) {
+                    aperta(botao)
+                }
+                return
+            }
+
+            // Tela de serviços, ou senha/erro ainda na tela: começa de novo.
+            if (ehVoltar(e)) {
+                inicio()
+                return
+            }
+            const botao = document.querySelector(`.botao-servico[data-tecla="${d}"]`)
+            if (botao) {
+                if (tela !== 'tela-servicos') {
+                    inicio()
+                }
+                aperta(botao)
+            }
+        })
     }
 
     const iframe = document.getElementById('impressao')

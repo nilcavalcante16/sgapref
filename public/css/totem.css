@@ -132,6 +132,64 @@ main {
     box-shadow: 0 .1vmin 0 var(--pmpb-azul-escuro), 0 .6vmin 1.4vmin rgba(27, 33, 131, .15);
 }
 
+/* Teclado numérico: número no canto do botão */
+.botao-servico,
+.botao-prioridade {
+    position: relative;
+}
+
+.tecla {
+    position: absolute;
+    top: 1.4vmin;
+    left: 1.6vmin;
+    min-width: 6vmin;
+    height: 6vmin;
+    padding: 0 1vmin;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 1.2vmin;
+    background: var(--pmpb-marinho);
+    color: #fff;
+    font-size: 4vmin;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Espaço para o número não cobrir nomes longos (simétrico, mantém centrado) */
+.botao-servico[data-tecla],
+.botao-prioridade[data-tecla] {
+    padding-left: 9vmin;
+    padding-right: 9vmin;
+}
+
+.botao-prioridade.normal .tecla {
+    background: #fff;
+    color: var(--pmpb-marinho);
+}
+
+.botao-prioridade.preferencial .tecla {
+    background: var(--pmpb-vermelho);
+}
+
+.botao-servico.pressionado,
+.botao-prioridade.pressionado {
+    transform: translateY(.5vmin);
+    box-shadow: 0 .1vmin 0 var(--pmpb-azul-escuro), 0 .6vmin 1.4vmin rgba(27, 33, 131, .15);
+    outline: .6vmin solid var(--pmpb-azul);
+}
+
+.dica-teclado {
+    margin: 3vmin 0 0;
+    font-size: 3vmin;
+    color: #5a6275;
+}
+
+.tecla-voltar {
+    font-weight: 400;
+    opacity: .8;
+}
+
 .botao-servico .sigla {
     display: none;
 }
