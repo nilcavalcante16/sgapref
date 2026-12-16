@@ -1,0 +1,30 @@
+#!/bin/bash
+# Desliga/liga o painel na TV (X11). Uso: painel-tela off|on
+#   off: fecha o painel (para vídeo e som; sem tráfego do YouTube à noite)
+#        e desliga a saída de vídeo (xrandr).
+#   on:  religa a tela e abre o painel de novo.
+# Agendado no crontab do prefeitura: off às 17h10 todo dia; o reboot das 6h30
+# (seg–sex, /etc/cron.d/painel-reboot) liga de novo.
+export DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority XDG_RUNTIME_DIR=/run/user/$(id -u)
+export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+
+# Saída ligada na TV (HDMI-2 hoje); funciona desligada também
+saida() { xrandr | awk "/ connected/{print \$1; exit}"; }
+
+case "${1:-off}" in
+off)
+    pkill -f "$HOME/.local/bin/painel-sga" 2>/dev/null
+    pkill -o firefox 2>/dev/null
+    sleep 3
+    # Desliga a saída de vídeo (a TV fica sem sinal). DPMS não serve aqui:
+    # o gerenciador de energia do Xfce religa o monitor.
+    xrandr --output "$(saida)" --off
+    ;;
+on)
+    xrandr --output "$(saida)" --auto
+    xset s off -dpms s noblank
+    pgrep -f "$HOME/.local/bin/painel-sga" >/dev/null || setsid -f "$HOME/.local/bin/painel-sga" >/dev/null 2>&1
+    ;;
+*)
+    echo "Uso: $0 off|on" >&2; exit 1 ;;
+esac

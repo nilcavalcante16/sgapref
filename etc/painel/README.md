@@ -11,6 +11,8 @@ admin do SGA (Painéis), não na URL.
 | `painel-sga` | `~/.local/bin/painel-sga` (laço que reabre o Firefox `--kiosk`) |
 | `painel-sga.desktop` | `~/.config/autostart/` |
 | `user.js` | `~/snap/firefox/common/painel-perfil/user.js` (som sem clique, sem avisos) |
+| `painel-tela` | `~/.local/bin/painel-tela` (off: fecha o painel e desliga a saída HDMI com xrandr; on: religa) |
+| `cron.txt` | reinício seg–sex 6h30 e painel desligado 17h10 |
 | `instalar-root.sh` | rodar com sudo: Firefox (snap), CA do SGA (sistema e política do Firefox), login automático, sem suspensão |
 
 Também, sem sudo: tema de cursor invisível em `~/.local/share/icons/invisivel`,
@@ -19,3 +21,6 @@ autostart de update-notifier/screensaver/light-locker etc. escondidos
 e xfce4-notifyd em "não perturbe".
 
 Reabrir o navegador: `pkill -o firefox` (o laço reabre).
+
+DPMS (`xset dpms force off`) não serve neste PC: o gerenciador de energia do Xfce religa
+o monitor em segundos. Por isso o `painel-tela off` desliga a saída com `xrandr`.
