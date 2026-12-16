@@ -25,6 +25,10 @@
             <div id="login" class="d-grid">
                 <input type="text" name="username" class="form-control" placeholder="{{ 'label.username'|trans }}" autofocus value="{{ last_username }}" autocomplete="username">
                 <input type="password" name="password" class="form-control" placeholder="{{ 'label.password'|trans }}" autocomplete="current-password">
+                <div class="form-check login-lembrar">
+                    <input class="form-check-input" type="checkbox" name="_remember_me" value="on" id="lembrar">
+                    <label class="form-check-label" for="lembrar">Manter conectado neste computador</label>
+                </div>
                 <button class="btn btn-lg btn-primary" type="submit">{{ 'login.button.submit'|trans }}</button>
             </div>
             <p class="login-hint">Use o mesmo usuário e senha do computador da Prefeitura.</p>
