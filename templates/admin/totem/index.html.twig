@@ -1,0 +1,224 @@
+{# Admin → Totem (Prefeitura de Pereira Barreto) #}
+{% extends "admin.html.twig" %}
+
+{% block adminContent %}
+    <div class="d-flex flex-wrap align-items-start gap-2">
+        <div>
+            <h1><i class="fa fa-hand-pointer-o" aria-hidden="true"></i> Totem</h1>
+            <p>O que o totem de autoatendimento mostra em cada unidade.</p>
+        </div>
+        {% if unidades|length > 1 %}
+            <form method="get" class="ms-auto pt-3 d-flex align-items-center gap-2">
+                <label for="totem-unidade" class="text-nowrap">Unidade</label>
+                <select id="totem-unidade" name="unidade" class="form-select" onchange="this.form.submit()">
+                    {% for u in unidades %}
+                        <option value="{{ u.id }}" {{ u.id == unidade.id ? 'selected' }}>{{ u.nome }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        {% endif %}
+    </div>
+
+    {% include 'flashMessages.html.twig' %}
+
+    {% if unidade is null %}
+        <div class="alert alert-warning">Nenhuma unidade cadastrada.</div>
+    {% else %}
+    <p class="text-muted small">
+        O totem usa a unidade em que o usuário do totem está lotado.
+        Para ver como ficou, abra <a href="{{ path('totem_index') }}" target="_blank" rel="noopener">{{ url('totem_index') }}</a>
+        no totem (ou recarregue a tela dele).
+    </p>
+
+    {% if totalServicosVisiveis == 0 %}
+        <div class="alert alert-danger">Nenhum serviço aparece no totem desta unidade: o cidadão não conseguirá retirar senha.</div>
+    {% endif %}
+    {% if totalPrioridadesVisiveis == 0 %}
+        <div class="alert alert-danger">Nenhum tipo de atendimento aparece no totem: o cidadão não conseguirá retirar senha.</div>
+    {% endif %}
+
+    <form method="post" id="totem-form">
+        <input type="hidden" name="_token" value="{{ csrf_token(csrfId) }}">
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa fa-list-ol"></i> Serviços</div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    Marque os que aparecem no totem e arraste (ou use as setas) para mudar a ordem dos botões.
+                    Esconder aqui não afeta a triagem nem os guichês. Serviços inativos na unidade nunca aparecem;
+                    ative-os em <a href="{{ path('admin_unidades_index') }}">Unidades</a> ou no módulo Unidade.
+                </p>
+                {% if servicos is empty %}
+                    <div class="alert alert-warning mb-0">Esta unidade não tem serviços.</div>
+                {% else %}
+                <ul class="list-group" id="totem-servicos">
+                    {% for s in servicos %}
+                        <li class="list-group-item d-flex align-items-center gap-2 {{ not s.ativo ? 'text-muted' }}" draggable="true">
+                            <i class="fa fa-bars text-muted totem-alca" title="Arraste para mudar a ordem" aria-hidden="true"></i>
+                            <input type="hidden" name="ordem[]" value="{{ s.id }}">
+                            <input class="form-check-input mt-0" type="checkbox" name="visivel[]" value="{{ s.id }}"
+                                   id="servico-{{ s.id }}" {{ s.visivel ? 'checked' }}>
+                            <label class="form-check-label flex-grow-1" for="servico-{{ s.id }}">
+                                <span class="badge text-bg-secondary me-1">{{ s.sigla }}</span>
+                                {{ s.nome }}
+                                {% if not s.ativo %}<span class="badge text-bg-warning ms-1">inativo na unidade</span>{% endif %}
+                            </label>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-mover="-1" title="Subir" aria-label="Subir {{ s.nome }}"><i class="fa fa-arrow-up"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-mover="1" title="Descer" aria-label="Descer {{ s.nome }}"><i class="fa fa-arrow-down"></i></button>
+                        </li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header"><i class="fa fa-wheelchair"></i> Tipos de atendimento</div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">
+                    Vêm das prioridades ativas em <a href="{{ path('admin_prioridades_index') }}">Prioridades</a>.
+                    Deixe o nome ou a descrição em branco para usar o texto padrão.
+                    Se só um tipo ficar visível, o totem pula essa tela e emite a senha direto.
+                </p>
+                {% if prioridades is empty %}
+                    <div class="alert alert-warning mb-0">Nenhuma prioridade ativa.</div>
+                {% else %}
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Mostrar</th>
+                            <th>Prioridade</th>
+                            <th>Nome no totem</th>
+                            <th>Descrição no totem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in prioridades %}
+                            <tr>
+                                <td>
+                                    <input class="form-check-input" type="checkbox" name="prioridade[{{ p.id }}][visivel]" value="1"
+                                           id="prioridade-{{ p.id }}" {{ not p.oculta ? 'checked' }}>
+                                </td>
+                                <td>
+                                    <label for="prioridade-{{ p.id }}">{{ p.nomeCadastro }}</label>
+                                    <div class="small text-muted">peso {{ p.peso }}</div>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="prioridade[{{ p.id }}][nome]" value="{{ p.nome }}"
+                                           placeholder="{{ p.padrao.nome }}" maxlength="{{ textoMax }}">
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control" name="prioridade[{{ p.id }}][descricao]" value="{{ p.descricao }}"
+                                           placeholder="{{ p.padrao.descricao }}" maxlength="{{ textoMax }}">
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-7 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><i class="fa fa-font"></i> Textos</div>
+                    <div class="card-body">
+                        {% set rotulos = {
+                            cabecalho: 'Nome no cabeçalho',
+                            titulo_servicos: 'Título da tela de serviços',
+                            titulo_prioridade: 'Título da tela de tipo de atendimento',
+                            instrucao_senha: 'Instrução depois de emitir a senha',
+                            mensagem_erro: 'Mensagem quando dá erro',
+                        } %}
+                        {% for chave, padrao in textosPadrao %}
+                            <div class="mb-2">
+                                <label class="form-label mb-1" for="texto-{{ chave }}">{{ rotulos[chave] }}</label>
+                                <input type="text" class="form-control" id="texto-{{ chave }}" name="textos[{{ chave }}]"
+                                       value="{{ config.textos[chave] != padrao ? config.textos[chave] }}"
+                                       placeholder="{{ padrao }}" maxlength="{{ textoMax }}">
+                            </div>
+                        {% endfor %}
+                        <div class="form-text">Em branco usa o texto padrão (o que aparece apagado no campo).</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><i class="fa fa-clock-o"></i> Tempos (segundos)</div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <label class="form-label mb-1" for="tempo-inativo">Volta ao início sem toque</label>
+                            <input type="number" class="form-control" id="tempo-inativo" name="tempo_inativo" value="{{ config.tempo_inativo }}"
+                                   min="{{ tempos.inativo[0] }}" max="{{ tempos.inativo[2] }}" required>
+                            <div class="form-text">Na tela de tipo de atendimento. Padrão {{ tempos.inativo[1] }}.</div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label mb-1" for="tempo-senha">Senha na tela</label>
+                            <input type="number" class="form-control" id="tempo-senha" name="tempo_senha" value="{{ config.tempo_senha }}"
+                                   min="{{ tempos.senha[0] }}" max="{{ tempos.senha[2] }}" required>
+                            <div class="form-text">Padrão {{ tempos.senha[1] }}.</div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label mb-1" for="tempo-erro">Mensagem de erro na tela</label>
+                            <input type="number" class="form-control" id="tempo-erro" name="tempo_erro" value="{{ config.tempo_erro }}"
+                                   min="{{ tempos.erro[0] }}" max="{{ tempos.erro[2] }}" required>
+                            <div class="form-text">Padrão {{ tempos.erro[1] }}.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-4">
+            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Salvar</button>
+        </div>
+    </form>
+    {% endif %}
+{% endblock %}
+
+{% block javascripts %}
+    {{ parent() }}
+    <script>
+    (() => {
+        const lista = document.getElementById('totem-servicos')
+        if (!lista) return
+
+        // Setas
+        lista.addEventListener('click', e => {
+            const botao = e.target.closest('[data-mover]')
+            if (!botao) return
+            const item = botao.closest('li')
+            if (botao.dataset.mover === '-1' && item.previousElementSibling) {
+                lista.insertBefore(item, item.previousElementSibling)
+            } else if (botao.dataset.mover === '1' && item.nextElementSibling) {
+                lista.insertBefore(item.nextElementSibling, item)
+            }
+            botao.focus()
+        })
+
+        // Arrastar
+        let arrastado = null
+        lista.addEventListener('dragstart', e => {
+            arrastado = e.target.closest('li')
+            arrastado.classList.add('opacity-50')
+            e.dataTransfer.effectAllowed = 'move'
+        })
+        lista.addEventListener('dragend', () => {
+            arrastado?.classList.remove('opacity-50')
+            arrastado = null
+        })
+        lista.addEventListener('dragover', e => {
+            if (!arrastado) return
+            e.preventDefault()
+            const alvo = e.target.closest('li')
+            if (!alvo || alvo === arrastado) return
+            const r = alvo.getBoundingClientRect()
+            lista.insertBefore(arrastado, e.clientY > r.top + r.height / 2 ? alvo.nextElementSibling : alvo)
+        })
+    })()
+    </script>
+    <style>
+        #totem-servicos li[draggable] { cursor: grab; }
+    </style>
+{% endblock %}

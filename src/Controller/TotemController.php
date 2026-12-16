@@ -13,8 +13,8 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Service\TotemConfigService;
 use Exception;
-use Novosga\Entity\PrioridadeInterface;
 use Novosga\Entity\ServicoUnidadeInterface;
 use Novosga\Entity\UnidadeInterface;
 use Novosga\Entity\UsuarioInterface;
@@ -45,8 +45,10 @@ class TotemController extends AbstractController
     public function index(
         ServicoServiceInterface $servicoService,
         PrioridadeRepositoryInterface $prioridadeRepository,
+        TotemConfigService $totemConfig,
     ): Response {
         $unidade = $this->unidadeDoTotem();
+        $config = $totemConfig->load($unidade);
 
         $servicos = array_map(
             fn (ServicoUnidadeInterface $su) => [
@@ -55,26 +57,14 @@ class TotemController extends AbstractController
                 'descricao' => $su->getServico()->getDescricao(),
                 'sigla' => $su->getSigla(),
             ],
-            $servicoService->servicosUnidade($unidade, ['ativo' => true]),
-        );
-
-        $prioridades = $prioridadeRepository->findAtivas();
-        // Atendimento normal (peso 0) primeiro, depois as prioridades.
-        usort($prioridades, fn (PrioridadeInterface $a, PrioridadeInterface $b) => $a->getPeso() <=> $b->getPeso());
-        $prioridades = array_map(
-            fn (PrioridadeInterface $p) => [
-                'id' => $p->getId(),
-                'nome' => $p->getNome(),
-                'descricao' => $p->getDescricao(),
-                'peso' => $p->getPeso(),
-            ],
-            $prioridades,
+            TotemConfigService::ordenarServicos($servicoService->servicosUnidade($unidade, ['ativo' => true]), $config),
         );
 
         return $this->render('totem/index.html.twig', [
             'unidade' => $unidade,
             'servicos' => $servicos,
-            'prioridades' => $prioridades,
+            'prioridades' => TotemConfigService::prioridadesVisiveis($prioridadeRepository->findAtivas(), $config),
+            'config' => $config,
             'csrfId' => self::CSRF_ID,
         ]);
     }
@@ -84,6 +74,8 @@ class TotemController extends AbstractController
         Request $request,
         AtendimentoServiceInterface $atendimentoService,
         ServicoServiceInterface $servicoService,
+        PrioridadeRepositoryInterface $prioridadeRepository,
+        TotemConfigService $totemConfig,
     ): JsonResponse {
         if (!$this->isCsrfTokenValid(self::CSRF_ID, (string) $request->headers->get('X-CSRF-Token'))) {
             return $this->json(['success' => false, 'message' => 'Requisição inválida.'], 403);
@@ -96,13 +88,21 @@ class TotemController extends AbstractController
         $servicoId = (int) ($payload['servico'] ?? 0);
         $prioridadeId = (int) ($payload['prioridade'] ?? 0);
 
-        // Só aceita serviços ativos nesta unidade.
+        // Só aceita serviços ativos nesta unidade e visíveis no totem.
+        $config = $totemConfig->load($unidade);
         $ativos = array_map(
             fn (ServicoUnidadeInterface $su) => $su->getServico()->getId(),
-            $servicoService->servicosUnidade($unidade, ['ativo' => true]),
+            TotemConfigService::ordenarServicos($servicoService->servicosUnidade($unidade, ['ativo' => true]), $config),
         );
         if (!in_array($servicoId, $ativos, true)) {
             return $this->json(['success' => false, 'message' => 'Serviço indisponível.'], 400);
+        }
+        $prioridades = array_column(
+            TotemConfigService::prioridadesVisiveis($prioridadeRepository->findAtivas(), $config),
+            'id',
+        );
+        if (!in_array($prioridadeId, $prioridades, true)) {
+            return $this->json(['success' => false, 'message' => 'Tipo de atendimento indisponível.'], 400);
         }
 
         try {

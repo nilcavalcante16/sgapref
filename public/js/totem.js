@@ -12,9 +12,10 @@
     const pingUrl = raiz.dataset.pingUrl
     const csrf = raiz.dataset.csrf
 
-    const TEMPO_SENHA = 10000      // volta ao início depois de mostrar a senha
-    const TEMPO_ERRO = 8000
-    const TEMPO_INATIVO = 30000    // volta ao início se ninguém tocar
+    // Tempos configurados em Admin → Totem (ms)
+    const TEMPO_SENHA = Number(raiz.dataset.tempoSenha) || 10000      // volta ao início depois de mostrar a senha
+    const TEMPO_ERRO = Number(raiz.dataset.tempoErro) || 8000
+    const TEMPO_INATIVO = Number(raiz.dataset.tempoInativo) || 30000  // volta ao início se ninguém tocar
     const TEMPO_PING = 5 * 60000   // mantém a sessão viva
 
     let servicoId = null
@@ -36,17 +37,29 @@
         mostra('tela-servicos')
     }
 
+    const botoesPrioridade = document.querySelectorAll('.botao-prioridade')
+
     document.querySelectorAll('.botao-servico').forEach(b => {
         b.addEventListener('click', () => {
             servicoId = Number(b.dataset.servico)
             document.getElementById('servico-escolhido').textContent = b.dataset.nome
+            if (botoesPrioridade.length === 0) {
+                document.getElementById('erro-mensagem').textContent = 'Nenhum tipo de atendimento disponível.'
+                mostra('tela-erro', TEMPO_ERRO)
+                return
+            }
+            // Um só tipo de atendimento: não pergunta, emite direto.
+            if (botoesPrioridade.length === 1) {
+                emite(Number(botoesPrioridade[0].dataset.prioridade))
+                return
+            }
             mostra('tela-prioridade', TEMPO_INATIVO)
         })
     })
 
     document.getElementById('voltar').addEventListener('click', inicio)
 
-    document.querySelectorAll('.botao-prioridade').forEach(b => {
+    botoesPrioridade.forEach(b => {
         b.addEventListener('click', () => emite(Number(b.dataset.prioridade)))
     })
 

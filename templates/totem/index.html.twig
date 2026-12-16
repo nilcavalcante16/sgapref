@@ -12,12 +12,15 @@
 <div id="totem"
      data-senha-url="{{ path('totem_senha') }}"
      data-ping-url="{{ path('totem_ping') }}"
-     data-csrf="{{ csrf_token(csrfId) }}">
+     data-csrf="{{ csrf_token(csrfId) }}"
+     data-tempo-inativo="{{ config.tempo_inativo * 1000 }}"
+     data-tempo-senha="{{ config.tempo_senha * 1000 }}"
+     data-tempo-erro="{{ config.tempo_erro * 1000 }}">
 
     <header class="totem-header">
         <img src="{{ asset('images/pmpb/brasao-navbar.png') }}" alt="Brasão de Pereira Barreto">
         <div class="totem-header-nome">
-            <strong>Prefeitura de Pereira Barreto</strong>
+            <strong>{{ config.textos.cabecalho }}</strong>
             <small>{{ unidade.nome }}</small>
         </div>
         <div class="totem-relogio" id="relogio"></div>
@@ -26,7 +29,7 @@
     <main>
         {# 1. Escolha do serviço #}
         <section class="tela ativa" id="tela-servicos">
-            <h1>Toque no serviço desejado</h1>
+            <h1>{{ config.textos.titulo_servicos }}</h1>
             {% if servicos is empty %}
                 <p class="aviso">Nenhum serviço disponível no momento.</p>
             {% endif %}
@@ -43,18 +46,13 @@
 
         {# 2. Normal ou preferencial #}
         <section class="tela" id="tela-prioridade">
-            <h1>Tipo de atendimento</h1>
+            <h1>{{ config.textos.titulo_prioridade }}</h1>
             <p class="servico-escolhido">Serviço: <strong id="servico-escolhido"></strong></p>
             <div class="grade grade-prioridade">
                 {% for p in prioridades %}
-                    <button type="button" class="botao-prioridade {{ p.peso > 0 ? 'preferencial' : 'normal' }}" data-prioridade="{{ p.id }}">
-                        {% if p.peso > 0 %}
-                            <span class="nome"><i class="fa fa-wheelchair"></i> Preferencial</span>
-                            <span class="descricao">Idosos (60+), gestantes, lactantes, pessoas com deficiência, autistas ou com criança de colo</span>
-                        {% else %}
-                            <span class="nome"><i class="fa fa-user"></i> Normal</span>
-                            <span class="descricao">Atendimento geral</span>
-                        {% endif %}
+                    <button type="button" class="botao-prioridade {{ p.preferencial ? 'preferencial' : 'normal' }}" data-prioridade="{{ p.id }}">
+                        <span class="nome"><i class="fa {{ p.preferencial ? 'fa-wheelchair' : 'fa-user' }}"></i> {{ p.nome }}</span>
+                        {% if p.descricao %}<span class="descricao">{{ p.descricao }}</span>{% endif %}
                     </button>
                 {% endfor %}
             </div>
@@ -66,7 +64,7 @@
             <p class="rotulo">Sua senha</p>
             <p class="senha" id="senha-numero"></p>
             <p class="senha-servico" id="senha-servico"></p>
-            <p class="instrucao">Retire o papel impresso e aguarde a chamada no painel.</p>
+            <p class="instrucao">{{ config.textos.instrucao_senha }}</p>
         </section>
 
         {# Aguardando / erro #}
@@ -76,7 +74,7 @@
         <section class="tela" id="tela-erro">
             <p class="rotulo">Não foi possível emitir a senha</p>
             <p class="instrucao" id="erro-mensagem"></p>
-            <p class="instrucao">Procure um atendente.</p>
+            <p class="instrucao">{{ config.textos.mensagem_erro }}</p>
         </section>
     </main>
 
