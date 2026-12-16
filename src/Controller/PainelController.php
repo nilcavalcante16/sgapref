@@ -16,12 +16,14 @@ namespace App\Controller;
 use App\Entity\Painel;
 use App\Entity\PainelSenha;
 use App\Service\PainelVideoService;
+use App\Service\PainelVozService;
 use Doctrine\ORM\EntityManagerInterface;
 use Novosga\Entity\PainelServicoInterface;
 use Novosga\Entity\ServicoInterface;
 use Novosga\Service\PainelServiceInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -39,9 +41,11 @@ class PainelController extends AbstractController
         ParameterBagInterface $params,
         PainelServiceInterface $painelService,
         PainelVideoService $videoService,
+        PainelVozService $vozService,
     ): Response {
 
         return $this->render('painel/show.html.twig', [
+            'voz' => $vozService->load($painel),
             'painel' => $painel,
             'mercureUrl' => $params->get('mercure_url'),
             'settings' => $painelService->loadSettings($painel),
@@ -59,12 +63,45 @@ class PainelController extends AbstractController
     public function video(
         Painel $painel,
         PainelVideoService $videoService,
+        PainelVozService $vozService,
     ): Response {
         $response = $this->json([
             'config' => $videoService->load($painel),
             'locais' => $videoService->playlistLocal(),
+            'voz' => $vozService->load($painel),
         ]);
         $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /**
+     * Áudio (WAV) com a leitura de uma senha chamada neste painel. Só para
+     * senhas da unidade do painel e com a voz ligada no admin.
+     */
+    #[Route('/{publicId:painel}/voz/{id}', name: 'voz', requirements: ['id' => '\d+'], methods: ['GET'])]
+    public function voz(
+        Painel $painel,
+        int $id,
+        EntityManagerInterface $em,
+        PainelVozService $vozService,
+    ): Response {
+        $config = $vozService->load($painel);
+        $senha = $em->find(PainelSenha::class, $id);
+        if (!$config || !$config['ativo'] || !$senha || $senha->getUnidade()?->getId() !== $painel->getUnidade()?->getId()) {
+            throw $this->createNotFoundException();
+        }
+
+        $arquivo = $vozService->audio(PainelVozService::texto($senha));
+        if ($arquivo === null) {
+            return new Response('Serviço de voz indisponível', Response::HTTP_SERVICE_UNAVAILABLE, [
+                'Cache-Control' => 'no-store',
+            ]);
+        }
+
+        $response = new BinaryFileResponse($arquivo, 200, ['Content-Type' => 'audio/wav']);
+        $response->setPublic();
+        $response->setMaxAge(86400);
 
         return $response;
     }

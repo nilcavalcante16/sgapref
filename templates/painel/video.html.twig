@@ -1,6 +1,6 @@
 {% extends "@NovosgaPanel/base.html.twig" %}
 
-{% block title %}Vídeo do painel{% endblock %}
+{% block title %}Vídeo e voz do painel{% endblock %}
 
 {% macro tamanho(bytes) %}
     {%- if bytes >= 1073741824 -%}
@@ -16,9 +16,9 @@
     <div class="d-flex">
         <div>
             <h1>
-                <i class="fa fa-film" aria-hidden="true"></i> Vídeo do painel
+                <i class="fa fa-film" aria-hidden="true"></i> Vídeo e voz do painel
             </h1>
-            <p>{{ painel.nome }} — vídeo na área da senha; a cada chamada a senha aparece e depois o vídeo volta.</p>
+            <p>{{ painel.nome }} — vídeo na área da senha e leitura da senha em voz alta a cada chamada.</p>
         </div>
         <div class="ms-auto mt-3">
             <a href="{{ path('painel_show', { publicId: painel.publicId }) }}" class="btn btn-outline-success ms-2" target="_blank">
@@ -133,6 +133,28 @@
                             <label class="form-check-label" for="video-som">Vídeo com som</label>
                         </div>
                     </div>
+                </div>
+                <hr class="my-4">
+
+                <h2 class="fs-5 mb-3"><i class="fa fa-volume-up text-primary"></i> Voz</h2>
+                {% if not vozDisponivel %}
+                    <div class="alert alert-warning small">
+                        O serviço de voz não está configurado neste servidor (variável <code>PAINEL_VOZ_URL</code>).
+                        A opção fica salva, mas o painel não fala até ele existir.
+                    </div>
+                {% endif %}
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="voz-ativo" name="voz_ativo" value="1" {{ voz.ativo ? 'checked' }}>
+                    <label class="form-check-label fw-semibold" for="voz-ativo">Ler a senha em voz alta</label>
+                </div>
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="voz-repetir" name="voz_repetir" value="1" {{ voz.repetir ? 'checked' }}>
+                    <label class="form-check-label" for="voz-repetir">Repetir a leitura (fala duas vezes)</label>
+                </div>
+                <div class="form-text mb-3">
+                    Depois do sinal sonoro, uma voz fala, por exemplo, <em>“Senha á, doze. Guichê, um.”</em> A voz é gerada
+                    no servidor, sem internet. Funciona com ou sem vídeo; com vídeo, ele fica pausado (ou com volume baixo,
+                    se for live) enquanto a senha está na tela.
                 </div>
             </div>
 

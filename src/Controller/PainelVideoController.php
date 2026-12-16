@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Service\PainelVideoService;
+use App\Service\PainelVozService;
 use Novosga\Entity\PainelInterface;
 use Novosga\Entity\UsuarioInterface;
 use Novosga\Service\PainelServiceInterface;
@@ -25,6 +26,7 @@ class PainelVideoController extends AbstractController
         Request $request,
         PainelServiceInterface $painelService,
         PainelVideoService $videoService,
+        PainelVozService $vozService,
         int $id,
     ): Response {
         /** @var UsuarioInterface */
@@ -41,6 +43,7 @@ class PainelVideoController extends AbstractController
         $config = $saved ?? PainelVideoService::normalize([]);
         $errors = [];
         $locais = $videoService->listLocal();
+        $voz = $vozService->load($painel) ?? PainelVozService::normalize([]);
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('painel-video-' . $id, (string) $request->request->get('_token'))) {
@@ -56,6 +59,11 @@ class PainelVideoController extends AbstractController
                 'reserva' => (string) $request->request->get('reserva', ''),
                 'tempo' => (int) $request->request->get('tempo', PainelVideoService::TEMPO_PADRAO),
                 'som' => $request->request->getBoolean('som'),
+            ]);
+
+            $voz = PainelVozService::normalize([
+                'ativo' => $request->request->getBoolean('voz_ativo'),
+                'repetir' => $request->request->getBoolean('voz_repetir'),
             ]);
 
             $usaYoutube = PainelVideoService::usaYoutube($config);
@@ -81,7 +89,8 @@ class PainelVideoController extends AbstractController
 
             if (!$errors) {
                 $videoService->save($painel, $config);
-                $this->addFlash('success', 'Configuração de vídeo salva. Os painéis abertos se atualizam em até 1 minuto.');
+                $vozService->save($painel, $voz);
+                $this->addFlash('success', 'Configuração salva. Os painéis abertos se atualizam em até 1 minuto.');
 
                 return $this->redirectToRoute('pmpb_painel_video', ['id' => $id]);
             }
@@ -114,6 +123,8 @@ class PainelVideoController extends AbstractController
                 'mistoVideosMax' => PainelVideoService::MISTO_VIDEOS_MAX,
             ],
             'extensoes' => PainelVideoService::EXTENSOES_LOCAIS,
+            'voz' => $voz,
+            'vozDisponivel' => $vozService->disponivel(),
         ]);
     }
 }

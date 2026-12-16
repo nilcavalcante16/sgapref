@@ -27,6 +27,11 @@
     const LIVE_PROBE_TIMEOUT = 40000;
     // volume da live (com som) enquanto a senha está na tela
     const LIVE_DUCK_VOLUME = 15;
+    // Voz: espera o sinal sonoro, pausa entre leituras, limite por áudio, fila
+    const VOZ_ATRASO = 900;
+    const VOZ_PAUSA_REPETICAO = 700;
+    const VOZ_TIMEOUT = 15000;
+    const VOZ_MAX_FILA = 3;
 
     /**
      * Interpreta os parâmetros ?youtube= / ?reserva= : aceita link do YouTube
@@ -181,6 +186,7 @@
                                         this.history = this.prependToHistory(this.featured, this.history);
                                     }
                                     this.featured = record;
+                                    this.speakTicket(record);
                                 });
                                 this.triggerEffects();
                                 this.announceTicket();
@@ -292,6 +298,74 @@
                 }
             },
 
+            /* ── Voz ────────────────────────────────────────────── */
+
+            /**
+             * Põe a senha na fila de leitura. O áudio vem do servidor
+             * (/painel/<id>/voz/<senha>), gerado pelo Piper. Chamadas que
+             * chegam juntas são lidas em sequência (no máximo as 3 últimas).
+             */
+            speakTicket(record) {
+                const voz = this.parseJson(this.$el.dataset.voz);
+                const base = this.$el.dataset.vozUrl;
+                if (!voz || !voz.ativo || !base || !record || !record.id) {
+                    return;
+                }
+                this._vozQueue = (this._vozQueue || []).concat([{ url: base + record.id, vezes: voz.repetir ? 2 : 1 }]).slice(-VOZ_MAX_FILA);
+                if (!this._vozTocando) {
+                    this._vozTocando = true;
+                    // espera o sinal sonoro terminar
+                    setTimeout(() => this.nextVoice(), VOZ_ATRASO);
+                }
+            },
+
+            nextVoice() {
+                const item = (this._vozQueue || []).shift();
+                if (!item) {
+                    this._vozTocando = false;
+                    return;
+                }
+                let restantes = item.vezes;
+                const tocar = () => {
+                    const audio = new Audio(item.url);
+                    audio.volume = 1;
+                    let terminou = false;
+                    const fim = () => {
+                        if (terminou) return;
+                        terminou = true;
+                        clearTimeout(limite);
+                        restantes--;
+                        if (restantes > 0) {
+                            setTimeout(tocar, VOZ_PAUSA_REPETICAO);
+                        } else {
+                            setTimeout(() => this.nextVoice(), VOZ_PAUSA_REPETICAO);
+                        }
+                    };
+                    // nunca deixa a fila presa por um áudio que não carrega
+                    const limite = setTimeout(() => {
+                        console.warn('[painel] voz: tempo esgotado');
+                        audio.pause();
+                        restantes = 0;
+                        fim();
+                    }, VOZ_TIMEOUT);
+                    audio.addEventListener('ended', fim);
+                    audio.addEventListener('error', () => {
+                        console.warn('[painel] voz: áudio indisponível', item.url);
+                        restantes = 0;
+                        fim();
+                    });
+                    const p = audio.play();
+                    if (p && p.catch) {
+                        p.catch((e) => {
+                            console.warn('[painel] voz não tocou:', e.message);
+                            restantes = 0;
+                            fim();
+                        });
+                    }
+                };
+                tocar();
+            },
+
             /* ── Modo vídeo ─────────────────────────────────────── */
 
             /** Configuração do admin (data-video) ou, se nunca salva, a da URL. */
@@ -340,6 +414,7 @@
                 const current = JSON.stringify({
                     config: this.parseJson(this.$el.dataset.video),
                     locais: this.parseJson(this.$el.dataset.videosLocais) || [],
+                    voz: this.parseJson(this.$el.dataset.voz),
                 });
                 setInterval(() => {
                     fetch(url, { cache: 'no-store' })
@@ -838,7 +913,12 @@
                     }
                 }
                 clearTimeout(this._ticketTimer);
-                this._ticketTimer = setTimeout(() => {
+                const voltarAoVideo = () => {
+                    // a senha fica na tela enquanto a voz ainda está falando
+                    if (this._vozTocando) {
+                        this._ticketTimer = setTimeout(voltarAoVideo, 1000);
+                        return;
+                    }
                     this.showTicket = false;
                     const p = this.player;
                     if (p && p.playVideo) {
@@ -847,7 +927,8 @@
                         }
                         p.playVideo();
                     }
-                }, this.ticketSeconds * 1000);
+                };
+                this._ticketTimer = setTimeout(voltarAoVideo, this.ticketSeconds * 1000);
             },
 
             connectSSE() {
