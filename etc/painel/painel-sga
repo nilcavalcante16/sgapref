@@ -1,0 +1,26 @@
+#!/bin/bash
+# Painel de senhas do SGA (TRIBUTOS) — Prefeitura de Pereira Barreto.
+# Firefox em quiosque na TV (HDMI), reabre se fechar. Iniciado pelo
+# ~/.config/autostart/painel-sga.desktop no login automático.
+# Vídeo/voz: configurados no admin do SGA (Painéis), não na URL.
+
+PAINEL_URL="https://192.168.15.130/painel/01a27a2d-9617-780e-9e2f-b890ac380494"
+PERFIL="$HOME/snap/firefox/common/painel-perfil"
+SGA_HOST=192.168.15.130
+
+# Tela sempre ligada (X11)
+xset s off -dpms s noblank 2>/dev/null
+
+# Cursor invisível
+export XCURSOR_THEME=invisivel
+
+while true; do
+    # Espera o Wi-Fi chegar ao SGA
+    for i in $(seq 1 60); do
+        (exec 3<>/dev/tcp/$SGA_HOST/443) 2>/dev/null && break
+        sleep 2
+    done
+    rm -f "$PERFIL/sessionstore.jsonlz4" "$PERFIL/sessionstore-backups/recovery"*.jsonlz4 2>/dev/null
+    firefox --kiosk --profile "$PERFIL" --no-remote "$PAINEL_URL"
+    sleep 3
+done

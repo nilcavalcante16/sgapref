@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Painel SGA
+Comment=Painel de senhas do SGA em tela cheia na TV
+Exec=/home/prefeitura/.local/bin/painel-sga
+X-GNOME-Autostart-enabled=true
