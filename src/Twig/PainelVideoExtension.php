@@ -28,7 +28,7 @@ class PainelVideoExtension extends AbstractExtension
     }
 
     /**
-     * @return array{ativo: bool, youtube: string, reserva: string, tempo: int, som: bool}|null
+     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}|null
      */
     public function painelVideo(PainelInterface $painel): ?array
     {

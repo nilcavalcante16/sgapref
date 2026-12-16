@@ -2,13 +2,23 @@
 
 {% block title %}Vídeo do painel{% endblock %}
 
+{% macro tamanho(bytes) %}
+    {%- if bytes >= 1073741824 -%}
+        {{ (bytes / 1073741824)|number_format(1, ',', '.') }} GB
+    {%- elseif bytes >= 1048576 -%}
+        {{ (bytes / 1048576)|number_format(0, ',', '.') }} MB
+    {%- else -%}
+        {{ (bytes / 1024)|number_format(0, ',', '.') }} KB
+    {%- endif -%}
+{% endmacro %}
+
 {% block body %}
     <div class="d-flex">
         <div>
             <h1>
-                <i class="fa fa-youtube-play" aria-hidden="true"></i> Vídeo do painel
+                <i class="fa fa-film" aria-hidden="true"></i> Vídeo do painel
             </h1>
-            <p>{{ painel.nome }} — vídeo do YouTube na área da senha; a cada chamada a senha aparece e depois o vídeo volta.</p>
+            <p>{{ painel.nome }} — vídeo na área da senha; a cada chamada a senha aparece e depois o vídeo volta.</p>
         </div>
         <div class="ms-auto mt-3">
             <a href="{{ path('painel_show', { publicId: painel.publicId }) }}" class="btn btn-outline-success ms-2" target="_blank">
@@ -28,7 +38,7 @@
         </div>
     {% endif %}
 
-    <form method="post" novalidate>
+    <form method="post" novalidate id="form-video">
         <input type="hidden" name="_token" value="{{ csrf_token('painel-video-' ~ painel.id) }}">
 
         <div class="row">
@@ -38,33 +48,73 @@
                     <label class="form-check-label fw-semibold" for="video-ativo">Exibir vídeo no painel</label>
                 </div>
 
-                <div class="mb-3">
-                    <label for="video-youtube" class="form-label">Vídeo principal</label>
-                    <input type="text" class="form-control {{ errors.youtube is defined ? 'is-invalid' }}" id="video-youtube" name="youtube"
-                           value="{{ config.youtube }}" placeholder="https://www.youtube.com/playlist?list=…">
-                    {% if errors.youtube is defined %}
-                        <div class="invalid-feedback">{{ errors.youtube }}</div>
-                    {% elseif detectado.youtube %}
-                        <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.youtube }}</div>
+                <div class="mb-4">
+                    <label class="form-label d-block">Fonte do vídeo</label>
+                    <div class="btn-group w-100" role="group" aria-label="Fonte do vídeo">
+                        {% for valor, rotulo in { youtube: 'YouTube', local: 'Vídeos locais', misto: 'Misto' } %}
+                            <input type="radio" class="btn-check" name="fonte" id="fonte-{{ valor }}" value="{{ valor }}" autocomplete="off" {{ config.fonte == valor ? 'checked' }}>
+                            <label class="btn btn-outline-primary" for="fonte-{{ valor }}">{{ rotulo }}</label>
+                        {% endfor %}
+                    </div>
+                    {% if errors.fonte is defined %}
+                        <div class="text-danger small mt-1">{{ errors.fonte }}</div>
                     {% endif %}
-                    <div class="form-text">
-                        Link de uma playlist, de um vídeo, de uma live, ou o ID do canal (<code>UC…</code>) para mostrar
-                        a live que estiver no ar.
+                    <div class="form-text" data-fonte-ajuda="youtube">Playlist, vídeo ou live do YouTube. Precisa de internet.</div>
+                    <div class="form-text" data-fonte-ajuda="local">Os vídeos da pasta do servidor, em sequência e em loop. Não depende de internet.</div>
+                    <div class="form-text" data-fonte-ajuda="misto">YouTube com os vídeos locais intercalados. Se o YouTube cair, ficam só os locais.</div>
+                </div>
+
+                <div data-fonte-mostra="misto">
+                    <div class="row">
+                        <div class="col-sm-6 mb-3">
+                            <label for="video-misto-minutos" class="form-label">YouTube entre os vídeos locais</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="video-misto-minutos" name="misto_minutos"
+                                       value="{{ config.misto_minutos }}" min="{{ limites.mistoMinutosMin }}" max="{{ limites.mistoMinutosMax }}">
+                                <span class="input-group-text">minutos</span>
+                            </div>
+                        </div>
+                        <div class="col-sm-6 mb-3">
+                            <label for="video-misto-videos" class="form-label">Vídeos locais por vez</label>
+                            <input type="number" class="form-control" id="video-misto-videos" name="misto_videos"
+                                   value="{{ config.misto_videos }}" min="{{ limites.mistoVideosMin }}" max="{{ limites.mistoVideosMax }}">
+                        </div>
+                    </div>
+                    <div class="form-text mb-3 mt-n2">
+                        Ex.: 10 minutos e 1 vídeo = toca 10 minutos de YouTube, depois o próximo vídeo local, e volta ao YouTube.
+                        Os vídeos locais seguem a ordem da pasta de um bloco para o outro.
                     </div>
                 </div>
 
-                <div class="mb-3">
-                    <label for="video-reserva" class="form-label">Reserva <span class="text-muted">(opcional)</span></label>
-                    <input type="text" class="form-control {{ errors.reserva is defined ? 'is-invalid' }}" id="video-reserva" name="reserva"
-                           value="{{ config.reserva }}" placeholder="https://www.youtube.com/playlist?list=…">
-                    {% if errors.reserva is defined %}
-                        <div class="invalid-feedback">{{ errors.reserva }}</div>
-                    {% elseif detectado.reserva %}
-                        <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.reserva }}</div>
-                    {% endif %}
-                    <div class="form-text">
-                        Toca quando o vídeo principal falha ou a live não está no ar. Se o principal for uma live,
-                        o painel confere a cada 3 minutos e volta para ela sozinho.
+                <div data-fonte-mostra="youtube misto">
+                    <div class="mb-3">
+                        <label for="video-youtube" class="form-label">Vídeo principal do YouTube</label>
+                        <input type="text" class="form-control {{ errors.youtube is defined ? 'is-invalid' }}" id="video-youtube" name="youtube"
+                               value="{{ config.youtube }}" placeholder="https://www.youtube.com/playlist?list=…">
+                        {% if errors.youtube is defined %}
+                            <div class="invalid-feedback">{{ errors.youtube }}</div>
+                        {% elseif detectado.youtube %}
+                            <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.youtube }}</div>
+                        {% endif %}
+                        <div class="form-text">
+                            Link de uma playlist, de um vídeo ou de uma live. O ID do canal (<code>UC…</code>) só funciona
+                            se o canal permitir — muitos canais de TV recusam; nesse caso use o link da live.
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="video-reserva" class="form-label">Reserva do YouTube <span class="text-muted">(opcional)</span></label>
+                        <input type="text" class="form-control {{ errors.reserva is defined ? 'is-invalid' }}" id="video-reserva" name="reserva"
+                               value="{{ config.reserva }}" placeholder="https://www.youtube.com/playlist?list=…">
+                        {% if errors.reserva is defined %}
+                            <div class="invalid-feedback">{{ errors.reserva }}</div>
+                        {% elseif detectado.reserva %}
+                            <div class="form-text text-success"><i class="fa fa-check"></i> {{ detectado.reserva }}</div>
+                        {% endif %}
+                        <div class="form-text">
+                            Toca quando o vídeo principal falha ou a live não está no ar. Se o principal for uma live,
+                            o painel confere a cada 3 minutos e volta para ela sozinho.
+                        </div>
                     </div>
                 </div>
 
@@ -89,11 +139,32 @@
             <div class="col col-12 col-lg-4 offset-lg-1">
                 <div class="card border-secondary mb-4">
                     <div class="card-body small">
+                        <h5 class="card-title fs-6"><i class="fa fa-folder-open text-primary"></i> Vídeos locais ({{ locais|length }})</h5>
+                        {% if locais %}
+                            <ol class="ps-3 mb-2">
+                                {% for v in locais %}
+                                    <li class="text-break">{{ v.nome }} <span class="text-muted">— {{ _self.tamanho(v.tamanho) }}</span></li>
+                                {% endfor %}
+                            </ol>
+                        {% else %}
+                            <p class="text-muted mb-2">Nenhum vídeo na pasta.</p>
+                        {% endif %}
+                        <p class="text-muted mb-0">
+                            Pasta <code>/opt/novosga/videos</code> no servidor; vale para todos os painéis.
+                            Tocam em ordem de nome (use <code>01-</code>, <code>02-</code>…).
+                            Formatos: {{ extensoes|join(', ') }}. Para a TV com Raspberry Pi 3, prefira MP4 (H.264) em até 720p.
+                            Os painéis percebem arquivos novos em até 1 minuto.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="card border-secondary mb-4">
+                    <div class="card-body small">
                         <h5 class="card-title fs-6"><i class="fa fa-info-circle text-primary"></i> Como funciona</h5>
                         <ul class="ps-3 mb-0">
                             <li class="mb-1">Vídeo gravado pausa enquanto a senha aparece e continua de onde parou; live continua rodando para não atrasar.</li>
-                            <li class="mb-1">Vídeos indisponíveis na playlist são pulados.</li>
-                            <li class="mb-1">Sem internet, o painel volta ao modo normal e tenta o vídeo de novo em 5 minutos.</li>
+                            <li class="mb-1">Vídeos indisponíveis na playlist ou com defeito na pasta são pulados.</li>
+                            <li class="mb-1">Se o YouTube falhar (sem internet, vídeo bloqueado), o painel toca os vídeos locais, se houver; senão volta ao modo normal e tenta de novo em 5 minutos.</li>
                             <li class="mb-1">Os painéis abertos aplicam a mudança sozinhos em até 1 minuto.</li>
                             <li>Vídeo com som exige o navegador da TV liberado para tocar sem clique.</li>
                         </ul>
@@ -114,4 +185,24 @@
             </a>
         </div>
     </form>
+
+    <script>
+        (function () {
+            var form = document.getElementById('form-video');
+            function atualizar() {
+                var marcada = form.querySelector('input[name="fonte"]:checked');
+                var fonte = marcada ? marcada.value : 'youtube';
+                form.querySelectorAll('[data-fonte-mostra]').forEach(function (el) {
+                    el.hidden = el.dataset.fonteMostra.split(' ').indexOf(fonte) === -1;
+                });
+                form.querySelectorAll('[data-fonte-ajuda]').forEach(function (el) {
+                    el.hidden = el.dataset.fonteAjuda !== fonte;
+                });
+            }
+            form.querySelectorAll('input[name="fonte"]').forEach(function (el) {
+                el.addEventListener('change', atualizar);
+            });
+            atualizar();
+        })();
+    </script>
 {% endblock %}

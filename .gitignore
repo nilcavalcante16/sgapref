@@ -34,3 +34,6 @@ phpstan.neon
 /.phpcs-cache
 /phpcs.xml
 ###< squizlabs/php_codesniffer ###
+
+# Vídeos locais do painel (na produção: /opt/novosga/videos montada aqui)
+/public/videos/

@@ -57,7 +57,7 @@
                 <div class="card border-secondary mb-4">
                     <div class="card-body">
                         <h5 class="card-title d-flex align-items-center gap-2">
-                            <i class="fa fa-youtube-play text-danger"></i>
+                            <i class="fa fa-film text-danger"></i>
                             <strong>Vídeo no painel</strong>
                         </h5>
                         {% if entity.id %}
@@ -67,14 +67,15 @@
                                     <span class="text-muted">Não configurado.</span>
                                 {% elseif video.ativo %}
                                     <span class="badge bg-success">Ativo</span>
-                                    senha na tela por {{ video.tempo }} s{{ video.reserva ? ', com reserva' : '' }}.
+                                    {{ { youtube: 'YouTube', local: 'vídeos locais', misto: 'misto (YouTube + locais)' }[video.fonte] }},
+                                    senha na tela por {{ video.tempo }} s{{ video.reserva and video.fonte != 'local' ? ', com reserva' : '' }}.
                                 {% else %}
                                     <span class="badge bg-secondary">Desligado</span>
                                 {% endif %}
                             </p>
                             <p class="text-muted small mb-3">
-                                Exibe uma playlist, vídeo ou live do YouTube na área da senha; a cada chamada a senha
-                                aparece por alguns segundos e o vídeo volta.
+                                Exibe vídeos do YouTube, vídeos guardados no servidor ou os dois intercalados na área
+                                da senha; a cada chamada a senha aparece por alguns segundos e o vídeo volta.
                             </p>
                             <a href="{{ path('pmpb_painel_video', { id: entity.id }) }}" class="btn btn-secondary btn-sm w-100">
                                 Configurar vídeo <i class="fa fa-chevron-right"></i>

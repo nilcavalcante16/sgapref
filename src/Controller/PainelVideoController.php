@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Tela de configuração do vídeo (YouTube) do painel — Prefeitura de Pereira
+ * Tela de configuração do vídeo (YouTube, vídeos locais ou misto) do painel — Prefeitura de Pereira
  * Barreto. Fica sob /novosga.panel, então o AccessListener já exige o módulo
  * Painel (ou admin), como as demais telas do módulo.
  */
@@ -40,6 +40,7 @@ class PainelVideoController extends AbstractController
         $saved = $videoService->load($painel);
         $config = $saved ?? PainelVideoService::normalize([]);
         $errors = [];
+        $locais = $videoService->listLocal();
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('painel-video-' . $id, (string) $request->request->get('_token'))) {
@@ -48,17 +49,21 @@ class PainelVideoController extends AbstractController
 
             $config = PainelVideoService::normalize([
                 'ativo' => $request->request->getBoolean('ativo'),
+                'fonte' => (string) $request->request->get('fonte', PainelVideoService::FONTE_YOUTUBE),
+                'misto_minutos' => (int) $request->request->get('misto_minutos', PainelVideoService::MISTO_MINUTOS_PADRAO),
+                'misto_videos' => (int) $request->request->get('misto_videos', PainelVideoService::MISTO_VIDEOS_PADRAO),
                 'youtube' => (string) $request->request->get('youtube', ''),
                 'reserva' => (string) $request->request->get('reserva', ''),
                 'tempo' => (int) $request->request->get('tempo', PainelVideoService::TEMPO_PADRAO),
                 'som' => $request->request->getBoolean('som'),
             ]);
 
+            $usaYoutube = PainelVideoService::usaYoutube($config);
             foreach (['youtube' => 'Vídeo principal', 'reserva' => 'Reserva'] as $campo => $nome) {
                 $valor = $config[$campo];
                 if ($valor === '') {
-                    if ($campo === 'youtube' && $config['ativo']) {
-                        $errors[$campo] = 'Informe o link para ativar o vídeo.';
+                    if ($campo === 'youtube' && $config['ativo'] && $usaYoutube) {
+                        $errors[$campo] = 'Informe o link do YouTube para esta fonte.';
                     }
                     continue;
                 }
@@ -68,6 +73,10 @@ class PainelVideoController extends AbstractController
                 } elseif (!PainelVideoService::parseYouTube($valor)) {
                     $errors[$campo] = $nome . ': link do YouTube não reconhecido.';
                 }
+            }
+
+            if ($config['ativo'] && PainelVideoService::usaLocal($config) && !$locais) {
+                $errors['fonte'] = 'Não há vídeos na pasta de vídeos locais. Copie os arquivos para ela antes de usar esta fonte.';
             }
 
             if (!$errors) {
@@ -97,6 +106,14 @@ class PainelVideoController extends AbstractController
             'detectado' => $detectado,
             'tempoMin' => PainelVideoService::TEMPO_MIN,
             'tempoMax' => PainelVideoService::TEMPO_MAX,
+            'locais' => $locais,
+            'limites' => [
+                'mistoMinutosMin' => PainelVideoService::MISTO_MINUTOS_MIN,
+                'mistoMinutosMax' => PainelVideoService::MISTO_MINUTOS_MAX,
+                'mistoVideosMin' => PainelVideoService::MISTO_VIDEOS_MIN,
+                'mistoVideosMax' => PainelVideoService::MISTO_VIDEOS_MAX,
+            ],
+            'extensoes' => PainelVideoService::EXTENSOES_LOCAIS,
         ]);
     }
 }

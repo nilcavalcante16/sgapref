@@ -7,9 +7,13 @@
     const POLL_INTERVAL = 8000;
     const SSE_RETRY_FROM_POLL = 60000;
     const MAX_HISTORY = 9;
-    // Modo vídeo (YouTube): configurado no admin (Painéis → vídeo) ou, enquanto
-    // não houver configuração salva lá, pela URL:
-    //   ?youtube=<playlist, vídeo, live ou canal>&reserva=<playlist ou vídeo>&tempo=<seg>&som=1
+    // Modo vídeo: configurado no admin (Painéis → vídeo) ou, enquanto não
+    // houver configuração salva lá, pela URL:
+    //   ?fonte=youtube|local|misto&youtube=<playlist, vídeo, live ou canal>
+    //   &reserva=<playlist ou vídeo>&tempo=<seg>&som=1
+    // Fontes: YouTube; vídeos locais (pasta do servidor, sem internet); ou
+    // misto (YouTube com blocos de vídeos locais intercalados). Com vídeos
+    // locais na pasta, eles também cobrem o YouTube quando ele falha.
     // De quanto em quanto tempo confere se a configuração do admin mudou
     const VIDEO_CONFIG_CHECK = 60 * 1000;
     const VIDEO_API_TIMEOUT = 20000;
@@ -298,11 +302,22 @@
                 }
                 const params = new URLSearchParams(window.location.search);
                 return {
+                    fonte: params.get('fonte') || 'youtube',
                     youtube: params.get('youtube'),
                     reserva: params.get('reserva'),
                     tempo: parseInt(params.get('tempo'), 10),
                     som: params.get('som') === '1',
                 };
+            },
+
+            /** Vídeos da pasta local: [{ nome, url }]. */
+            localPlaylist() {
+                const list = this.parseJson(this.$el.dataset.videosLocais);
+                const base = this.$el.dataset.videosBase || '/';
+                if (!Array.isArray(list)) {
+                    return [];
+                }
+                return list.map((v) => ({ nome: v.nome, url: base + v.caminho }));
             },
 
             parseJson(text) {
@@ -313,13 +328,19 @@
                 }
             },
 
-            /** Recarrega o painel quando a configuração de vídeo muda no admin. */
+            /**
+             * Recarrega o painel quando a configuração de vídeo muda no admin
+             * ou quando a pasta de vídeos locais muda.
+             */
             watchVideoConfig() {
                 const url = this.$el.dataset.videoUrl;
                 if (!url) {
                     return;
                 }
-                const current = JSON.stringify(this.parseJson(this.$el.dataset.video));
+                const current = JSON.stringify({
+                    config: this.parseJson(this.$el.dataset.video),
+                    locais: this.parseJson(this.$el.dataset.videosLocais) || [],
+                });
                 setInterval(() => {
                     fetch(url, { cache: 'no-store' })
                         .then((r) => {
@@ -339,34 +360,64 @@
             startVideo() {
                 this.watchVideoConfig();
                 const cfg = this.videoConfig();
-                const primary = cfg ? parseYouTube(cfg.youtube) : null;
-                if (!primary) {
+                if (!cfg) {
                     return;
                 }
+                let fonte = ['youtube', 'local', 'misto'].includes(cfg.fonte) ? cfg.fonte : 'youtube';
+                this.localVideos = this.localPlaylist();
+                const local = this.localVideos.length ? { local: true } : null;
+                const primary = fonte !== 'local' ? parseYouTube(cfg.youtube) : null;
+                if (fonte !== 'local' && !primary) {
+                    // misto sem link do YouTube vira só local
+                    fonte = 'local';
+                }
+                if (fonte === 'local' && !local) {
+                    return;
+                }
+                this.videoFonte = fonte;
+
                 const tempo = parseInt(cfg.tempo, 10);
                 this.ticketSeconds = tempo > 0 ? tempo : 10;
                 this.videoMuted = !cfg.som;
                 this.sources = {
                     primary,
-                    reserve: parseYouTube(cfg.reserva),
+                    reserve: primary ? parseYouTube(cfg.reserva) : null,
+                    local,
                 };
                 this.currentSource = null;
                 this.isLive = false;
-                this.primaryIsLive = !!primary.channel;
+                this.primaryIsLive = !!(primary && primary.channel);
+                this.localIndex = 0;
+                // até quando o YouTube fica de lado depois de falhar (cobrindo com os locais)
+                this.youtubeDownUntil = 0;
+                const minutos = parseInt(cfg.misto_minutos, 10);
+                const porVez = parseInt(cfg.misto_videos, 10);
+                this.mixMinutes = fonte === 'misto' && local ? (minutos > 0 ? minutos : 10) : 0;
+                this.mixBlock = porVez > 0 ? porVez : 1;
 
                 this.videoMode = true;
                 this.showTicket = false;
+                this._watchdog = setInterval(() => this.videoWatchdog(), VIDEO_WATCHDOG_INTERVAL);
+
+                if (fonte === 'local') {
+                    // não depende de internet: nem carrega a API do YouTube
+                    this.playSource('local');
+                    return;
+                }
 
                 this._videoApiTimer = setTimeout(() => {
                     if (!window.YT || !window.YT.Player) {
-                        this.videoFallback('API do YouTube não carregou');
+                        this.currentSource = 'primary';
+                        this.sourceFailed('API do YouTube não carregou');
                     }
                 }, VIDEO_API_TIMEOUT);
 
                 const ready = () => {
                     clearTimeout(this._videoApiTimer);
-                    this.playSource('primary');
-                    this._watchdog = setInterval(() => this.videoWatchdog(), VIDEO_WATCHDOG_INTERVAL);
+                    // sem internet a API pode chegar depois que os locais já assumiram
+                    if (this.currentSource === null) {
+                        this.playSource('primary');
+                    }
                 };
                 if (window.YT && window.YT.Player) {
                     ready();
@@ -379,7 +430,11 @@
                 };
                 const tag = document.createElement('script');
                 tag.src = 'https://www.youtube.com/iframe_api';
-                tag.onerror = () => this.videoFallback('falha ao baixar a API do YouTube');
+                tag.onerror = () => {
+                    clearTimeout(this._videoApiTimer);
+                    this.currentSource = 'primary';
+                    this.sourceFailed('falha ao baixar a API do YouTube');
+                };
                 document.head.appendChild(tag);
             },
 
@@ -448,17 +503,27 @@
                 } catch (e) { /* ignora */ }
             },
 
-            /** Troca o player principal para a fonte 'primary' ou 'reserve'. */
+            /** Troca o player principal para a fonte 'primary', 'reserve' ou 'local'. */
             playSource(which) {
                 const src = this.sources[which];
                 this.destroyPlayer(this.player);
                 this.player = null;
                 this.$refs.video.innerHTML = '';
+                clearTimeout(this._mixTimer);
                 this.currentSource = which;
                 this.isLive = false;
                 this.videoErrors = 0;
                 this.lastVideoOkAt = Date.now();
                 console.info('[painel] vídeo:', which, src);
+
+                if (src && src.local) {
+                    this.playLocal();
+                    return;
+                }
+                if (this.mixMinutes) {
+                    // misto: depois de N minutos de YouTube, um bloco de vídeos locais
+                    this._mixTimer = setTimeout(() => this.mixToLocal(), this.mixMinutes * 60 * 1000);
+                }
 
                 let player = null;
                 const events = {
@@ -518,10 +583,140 @@
                 this.player = player;
             },
 
+            /** Misto: hora do bloco de vídeos locais (espera a senha sair da tela). */
+            mixToLocal() {
+                if (!this.videoMode || this.currentSource === 'local') {
+                    return;
+                }
+                if (this.showTicket) {
+                    this._mixTimer = setTimeout(() => this.mixToLocal(), 2000);
+                    return;
+                }
+                this.playSource('local');
+            },
+
+            /**
+             * Player de vídeo local (<video>) com a mesma interface usada do
+             * player do YouTube: playVideo, pauseVideo, setVolume, mute,
+             * unMute, getPlayerState (1 tocando, 2 pausado, 3 carregando,
+             * 0 terminou, -1 sem vídeo) e destroy.
+             */
+            playLocal() {
+                const video = document.createElement('video');
+                video.muted = this.videoMuted;
+                video.playsInline = true;
+                video.preload = 'auto';
+                video.setAttribute('playsinline', '');
+                this.$refs.video.appendChild(video);
+
+                let state = -1;
+                const player = {
+                    local: true,
+                    getPlayerState: () => state,
+                    playVideo: () => {
+                        const p = video.play();
+                        if (p && p.catch) {
+                            p.catch((e) => console.warn('[painel] vídeo local não tocou:', e.message));
+                        }
+                    },
+                    pauseVideo: () => video.pause(),
+                    setVolume: (v) => { video.volume = Math.max(0, Math.min(1, v / 100)); },
+                    mute: () => { video.muted = true; },
+                    unMute: () => { video.muted = false; },
+                    destroy: () => {
+                        video.pause();
+                        video.removeAttribute('src');
+                        video.load();
+                        video.remove();
+                    },
+                };
+                this.player = player;
+                this.localPlayed = 0;
+                this.localErrors = 0;
+
+                const isCurrent = () => this.player === player;
+                video.addEventListener('playing', () => {
+                    if (!isCurrent()) return;
+                    state = 1;
+                    this.localErrors = 0;
+                    this.lastVideoOkAt = Date.now();
+                    // vídeo fica pausado enquanto a senha aparece
+                    if (this.showTicket) {
+                        video.pause();
+                    }
+                });
+                video.addEventListener('pause', () => {
+                    if (isCurrent() && !video.ended) state = 2;
+                });
+                video.addEventListener('waiting', () => {
+                    if (isCurrent()) state = 3;
+                });
+                video.addEventListener('ended', () => {
+                    if (!isCurrent()) return;
+                    state = 0;
+                    this.localPlayed++;
+                    this.localNext(player);
+                });
+                video.addEventListener('error', () => {
+                    if (!isCurrent()) return;
+                    const item = this.localVideos[this.localIndex];
+                    this.localErrors++;
+                    console.warn('[painel] vídeo local com erro:', item && item.nome, video.error && video.error.code);
+                    if (this.localErrors >= this.localVideos.length) {
+                        this.sourceFailed('nenhum vídeo local tocou');
+                        return;
+                    }
+                    setTimeout(() => {
+                        if (isCurrent()) this.localNext(player);
+                    }, 1000);
+                });
+
+                player.load = (index) => {
+                    this.localIndex = index % this.localVideos.length;
+                    const item = this.localVideos[this.localIndex];
+                    console.info('[painel] vídeo local:', item.nome);
+                    state = 3;
+                    this.lastVideoOkAt = Date.now();
+                    video.src = item.url;
+                    if (this.videoMuted) {
+                        video.muted = true;
+                    } else {
+                        video.muted = false;
+                        video.volume = 1;
+                    }
+                    if (!this.showTicket) {
+                        player.playVideo();
+                    }
+                };
+                player.load(this.localIndex);
+            },
+
+            /**
+             * Fim (ou defeito) de um vídeo local: segue para o próximo, ou
+             * devolve a tela ao YouTube — no misto, depois do bloco; quando os
+             * locais só cobriam uma falha do YouTube, depois do tempo de espera.
+             */
+            localNext(player) {
+                const next = this.localIndex + 1;
+                const coberturaOuMisto = this.videoFonte !== 'local' && this.sources.primary;
+                const blocoAcabou = this.videoFonte === 'youtube' || this.localPlayed >= this.mixBlock;
+                if (coberturaOuMisto && blocoAcabou && Date.now() >= this.youtubeDownUntil) {
+                    this.localIndex = next % this.localVideos.length;
+                    if (!window.YT || !window.YT.Player) {
+                        // a API do YouTube não carregou antes: recarrega para tentar de novo
+                        window.location.reload();
+                        return;
+                    }
+                    this.playSource('primary');
+                    return;
+                }
+                player.load(next);
+            },
+
             /**
              * A fonte atual não toca (erro, live encerrada, travada). Vai para a
-             * reserva, se houver, e fica vigiando a volta da live; senão,
-             * volta ao painel clássico.
+             * reserva, se houver, e fica vigiando a volta da live; senão, para
+             * os vídeos locais, se houver; senão, volta ao painel clássico.
              */
             sourceFailed(reason) {
                 console.warn('[painel] vídeo (' + this.currentSource + ') parou:', reason);
@@ -530,6 +725,12 @@
                     if (this.primaryIsLive) {
                         this.scheduleLiveProbe();
                     }
+                    return;
+                }
+                if (this.currentSource !== 'local' && this.sources.local) {
+                    // YouTube fora: os locais cobrem e o YouTube é tentado de novo depois
+                    this.youtubeDownUntil = Date.now() + VIDEO_RETRY_RELOAD;
+                    this.playSource('local');
                     return;
                 }
                 this.videoFallback(reason);
@@ -609,6 +810,7 @@
                 clearTimeout(this._videoApiTimer);
                 clearTimeout(this._ticketTimer);
                 clearTimeout(this._probeTimer);
+                clearTimeout(this._mixTimer);
                 clearInterval(this._watchdog);
                 this.videoMode = false;
                 this.showTicket = true;

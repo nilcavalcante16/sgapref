@@ -21,6 +21,8 @@
     data-public-id="{{ painel.publicId }}"
     data-unidade-id="{{ painel.unidade.id }}"
     data-video="{{ video|json_encode }}"
+    data-videos-locais="{{ videosLocais|json_encode }}"
+    data-videos-base="{{ app.request.basePath }}/"
     data-video-url="{{ path('painel_video', { publicId: painel.publicId }) }}">
     <div id="painel">
         <div id="featured" :class="{ flash: isFlash }">

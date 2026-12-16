@@ -46,19 +46,24 @@ class PainelController extends AbstractController
             'mercureUrl' => $params->get('mercure_url'),
             'settings' => $painelService->loadSettings($painel),
             'video' => $videoService->load($painel),
+            'videosLocais' => $videoService->playlistLocal(),
         ]);
     }
 
     /**
-     * Configuração de vídeo do painel (null se nunca configurada no admin).
-     * O painel consulta periodicamente e se recarrega quando ela muda.
+     * Configuração de vídeo do painel (config null se nunca configurada no
+     * admin) e a lista de vídeos locais. O painel consulta periodicamente e se
+     * recarrega quando uma das duas muda.
      */
     #[Route('/{publicId:painel}/video', name: 'video', methods: ['GET'])]
     public function video(
         Painel $painel,
         PainelVideoService $videoService,
     ): Response {
-        $response = $this->json($videoService->load($painel));
+        $response = $this->json([
+            'config' => $videoService->load($painel),
+            'locais' => $videoService->playlistLocal(),
+        ]);
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
