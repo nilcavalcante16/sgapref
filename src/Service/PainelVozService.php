@@ -14,7 +14,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 /**
  * Leitura da senha em voz alta no painel — Prefeitura de Pereira Barreto.
  *
- * A frase ("Senha á, doze. Guichê, um.") é sintetizada pelo serviço Piper
+ * A frase ("Senha: á, zero, um, dois. Guichê: número um.") é sintetizada pelo serviço Piper
  * (container próprio, docker/piper, só na rede interna) e guardada em cache
  * por texto, então a mesma chamada sai na hora da segunda vez em diante.
  * A configuração (ligada, repetir) fica nos metadados do painel.
@@ -24,8 +24,11 @@ class PainelVozService
     private const NAMESPACE = 'sgapref.panel';
     private const NAME = 'voz';
 
-    /** Um pouco mais devagar que o normal, para entender bem no salão. */
-    private const LENGTH_SCALE = 1.1;
+    /**
+     * Mais devagar que o normal, para entender bem no salão. Com 1.1 e a
+     * frase curta, letra e número saíam quase mudos (testado em 2026-12-16).
+     */
+    private const LENGTH_SCALE = 1.35;
     private const TIMEOUT = 8.0;
 
     /** Nome das letras, para não serem lidas como palavra ("A" virar artigo). */
@@ -36,6 +39,8 @@ class PainelVozService
         'S' => 'ésse', 'T' => 'tê', 'U' => 'ú', 'V' => 'vê', 'W' => 'dáblio', 'X' => 'xis',
         'Y' => 'ípsilon', 'Z' => 'zê',
     ];
+
+    private const DIGITOS = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'];
 
     public function __construct(
         private readonly PainelMetadataRepositoryInterface $metadataRepository,
@@ -84,19 +89,26 @@ class PainelVozService
         return (string) $this->piperUrl !== '';
     }
 
-    /** Frase lida na chamada: "Senha á, doze. Guichê, um." */
+    /**
+     * Frase lida na chamada, com a senha dígito a dígito como aparece na tela
+     * (A001 → "Senha: á, zero, zero, um. Guichê: número um."). Cada parte
+     * entre vírgulas: palavra curta solta ("á, um") o Piper quase engole.
+     */
     public static function texto(PainelSenha $senha): string
     {
-        $sigla = '';
+        $partes = [];
         foreach (mb_str_split(mb_strtoupper(trim((string) $senha->getSiglaSenha()))) as $c) {
-            $sigla .= ' ' . (self::LETRAS[$c] ?? $c);
+            $partes[] = self::LETRAS[$c] ?? $c;
+        }
+        $numero = str_pad((string) max(0, (int) $senha->getNumeroSenha()), 3, '0', STR_PAD_LEFT);
+        foreach (str_split($numero) as $d) {
+            $partes[] = self::DIGITOS[(int) $d];
         }
         $local = trim((string) $senha->getLocal()) ?: 'Guichê';
 
         return sprintf(
-            'Senha%s, %d. %s, %d.',
-            $sigla,
-            (int) $senha->getNumeroSenha(),
+            'Senha: %s. %s: número %d.',
+            implode(', ', $partes),
             $local,
             (int) $senha->getNumeroLocal(),
         );
