@@ -5,15 +5,21 @@
 #
 # Cada página do PDF é renderizada a 203 dpi, recortada no conteúdo (corta as
 # margens em branco, economiza papel), centralizada em 576 pontos (72 mm) e
-# enviada com GS v 0; no fim de cada página avança e corta.
+# enviada com GS v 0 em faixas, num ritmo que a impressora acompanha; no fim
+# de cada página avança e corta.
 #
 # Argumentos CUPS: job user title copies options [arquivo]
-import io, os, subprocess, sys, tempfile
+import os, subprocess, sys, tempfile, time
 from PIL import Image, ImageOps
 
 LARGURA = 576      # pontos imprimíveis (72 mm a 8 pontos/mm)
 DPI = 203
-FAIXA = 96         # linhas por comando GS v 0
+FAIXA = 24         # linhas por comando GS v 0
+# Ritmo de envio. A impressora não segura o envio quando o buffer enche: se
+# os dados chegam mais rápido do que ela imprime (a cabeça quente imprime mais
+# devagar, por isso falhava a partir da 2ª senha seguida), ela perde bytes e
+# imprime caracteres estranhos. 400 linhas/s = 50 mm/s, ~2,5 s por senha.
+LINHAS_POR_SEG = 400
 MARGEM = 8         # pontos de folga em volta do conteúdo
 
 
@@ -45,16 +51,28 @@ def prepara(im):
 
 
 def escpos(im):
-    out = io.BytesIO()
+    """Gera os comandos da página em pedaços (uma faixa por vez)."""
     larg_bytes = LARGURA // 8
     # PIL "1": 0 = preto. ESC/POS: bit 1 = ponto impresso.
     dados = ImageOps.invert(im.convert("L")).convert("1").tobytes()
     for y in range(0, im.height, FAIXA):
         h = min(FAIXA, im.height - y)
-        out.write(b"\x1dv0\x00" + bytes([larg_bytes & 255, larg_bytes >> 8, h & 255, h >> 8]))
-        out.write(dados[y * larg_bytes:(y + h) * larg_bytes])
-    out.write(b"\n" * 4 + b"\x1dVB\x00")   # avança e corte parcial
-    return out.getvalue()
+        yield h, (b"\x1dv0\x00" + bytes([larg_bytes & 255, larg_bytes >> 8, h & 255, h >> 8])
+                  + dados[y * larg_bytes:(y + h) * larg_bytes])
+    yield 0, b"\n" * 4 + b"\x1dVB\x00"   # avança e corte parcial
+
+
+def envia(saida, pedacos):
+    """Escreve no ritmo que a impressora acompanha."""
+    inicio = time.monotonic()
+    linhas = 0
+    for h, dados in pedacos:
+        saida.write(dados)
+        saida.flush()
+        linhas += h
+        atraso = inicio + linhas / LINHAS_POR_SEG - time.monotonic()
+        if atraso > 0:
+            time.sleep(atraso)
 
 
 def main():
@@ -79,9 +97,8 @@ def main():
             im = prepara(pagina)
             if im is None:
                 continue
-            bloco = escpos(im)
             for _ in range(copias):
-                saida.write(bloco)
+                envia(saida, escpos(im))
             n += 1
         saida.flush()
         log(f"{n} página(s) enviadas")
