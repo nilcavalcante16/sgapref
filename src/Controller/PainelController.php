@@ -17,6 +17,7 @@ use App\Entity\Painel;
 use App\Entity\PainelSenha;
 use App\Service\PainelVideoService;
 use App\Service\PainelVozService;
+use App\Service\PlutoTvService;
 use App\Service\YoutubeLiveService;
 use Doctrine\ORM\EntityManagerInterface;
 use Novosga\Entity\PainelServicoInterface;
@@ -72,6 +73,34 @@ class PainelController extends AbstractController
             'locais' => $videoService->playlistLocal(),
             'voz' => $vozService->load($painel),
         ]);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /**
+     * Sessão da Pluto TV para o canal configurado neste painel: { url, renovar }
+     * ou 502 se a Pluto não respondeu. O navegador não consegue abri-la
+     * sozinho (o boot da Pluto só aceita CORS de localhost).
+     */
+    #[Route('/{publicId:painel}/pluto', name: 'pluto', methods: ['GET'])]
+    public function pluto(
+        Painel $painel,
+        PainelVideoService $videoService,
+        PlutoTvService $plutoService,
+    ): Response {
+        $config = $videoService->load($painel);
+        $canal = ($config['fonte'] ?? null) === PainelVideoService::FONTE_PLUTO ? ($config['pluto'] ?? '') : '';
+        if ($canal === '') {
+            throw $this->createNotFoundException();
+        }
+        // um "aparelho" fixo por painel, como o site faz com cada navegador
+        $clientId = substr(hash('sha256', 'sgapref-pluto-' . $painel->getPublicId()), 0, 32);
+        $sessao = $plutoService->sessao($canal, $clientId);
+
+        $response = $sessao
+            ? $this->json($sessao)
+            : $this->json(['erro' => 'Pluto TV não respondeu'], Response::HTTP_BAD_GATEWAY);
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;

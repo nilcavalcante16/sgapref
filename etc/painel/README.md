@@ -37,13 +37,15 @@ vídeo; o embed `live_stream?channel=` do YouTube não tocava. Sem live, toca os
 vídeos locais e volta sozinho quando a live começa.
 
 Pluto TV (fonte "Pluto TV" no admin, desde 17/12/2026): não há embed nem API
-pública; o painel faz o que o site pluto.tv faz. Abre uma sessão em
-`boot.pluto.tv/v4/start` (o token fica preso ao IP público da TV e é renovado
-sozinho antes de vencer), e toca o HLS do canal num `<video>` com o hls.js
-(`public/js/hls.min.js`, v1.7.5, Apache-2.0, guardado no projeto, sem CDN).
-O servidor só busca a lista de canais do Brasil para o admin (`PlutoTvService`,
-cache de 6 h). A Pluto aceita o CORS de origem por IP (`https://192.168.15.130`)
-e recusa outras, como `localhost` ou um domínio qualquer: se o painel passar a
-ser aberto por nome, a Pluto pode parar de tocar. Os comerciais do canal
-aparecem. Se a Pluto falhar, tocam os vídeos locais e a Pluto é tentada de novo
-em 5 minutos.
+pública nem login; o SGA faz o que o site pluto.tv faz. O servidor abre a
+sessão em `boot.pluto.tv/v4/start` (rota `/painel/{id}/pluto`, `PlutoTvService`):
+o boot só aceita CORS de `localhost`, então o Firefox da TV não pode abri-la. O
+token fica preso ao IP público, que é o mesmo da VM e das TVs (186.225.156.162 em
+17/12/2026); se um dia saírem por internets diferentes, a Pluto recusa o vídeo.
+O painel toca o HLS do canal num `<video>` com o hls.js (`public/js/hls.min.js`,
+v1.7.5, Apache-2.0, guardado no projeto, sem CDN) e pede sessão nova antes de
+vencer. O stream aceita CORS de origem por IP (`https://192.168.15.130`) e
+recusa `localhost` ou um domínio qualquer: se o painel passar a ser aberto por
+nome, a Pluto pode parar de tocar. A lista de canais do admin fica em cache por
+6 h. Os comerciais do canal aparecem. Se a Pluto falhar, tocam os vídeos locais
+e a Pluto é tentada de novo em 5 minutos.

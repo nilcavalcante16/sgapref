@@ -33,8 +33,7 @@
     const VOZ_PAUSA_REPETICAO = 700;
     const VOZ_TIMEOUT = 15000;
     const VOZ_MAX_FILA = 3;
-    // Pluto TV: sessão (boot) e vídeo parado sem avançar = travado
-    const PLUTO_BOOT_URL = 'https://boot.pluto.tv/v4/start';
+    // Pluto TV: sessão (aberta pelo servidor) e vídeo parado sem avançar = travado
     const PLUTO_BOOT_TIMEOUT = 20000;
     const PLUTO_FROZEN = 20000;
     const PLUTO_MAX_RECOVERIES = 3;
@@ -745,69 +744,33 @@
                 return this._hlsPromise;
             },
 
-            /** Identificação fixa deste navegador para a Pluto (como o site faz). */
-            plutoDeviceId() {
-                const KEY = 'sgapref.plutoDevice';
-                let id = null;
-                try {
-                    id = localStorage.getItem(KEY);
-                } catch (e) { /* ignora */ }
-                if (!id) {
-                    id = (window.crypto && crypto.randomUUID)
-                        ? crypto.randomUUID()
-                        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-                            const r = Math.random() * 16 | 0;
-                            return (c === 'x' ? r : (r & 3 | 8)).toString(16);
-                        });
-                    try {
-                        localStorage.setItem(KEY, id);
-                    } catch (e) { /* ignora */ }
-                }
-                return id;
-            },
-
             /**
-             * Abre uma sessão na Pluto TV (o token fica preso ao IP da TV) e
-             * devolve o endereço HLS do canal e a validade da sessão.
+             * Pede ao servidor uma sessão da Pluto TV para o canal do painel
+             * (o boot da Pluto recusa CORS de páginas que não sejam localhost)
+             * e devolve o endereço HLS e a validade da sessão.
              */
-            plutoBoot(canal) {
-                const params = new URLSearchParams({
-                    appName: 'web',
-                    appVersion: '9.0.0',
-                    deviceVersion: '130.0.0',
-                    deviceModel: 'web',
-                    deviceMake: 'firefox',
-                    deviceType: 'web',
-                    clientID: this.plutoDeviceId(),
-                    clientModelNumber: '1.0.0',
-                    serverSideAds: 'false',
-                    channelID: canal,
-                });
+            plutoBoot() {
+                const url = this.$el.dataset.plutoUrl;
+                if (!url) {
+                    return Promise.reject(new Error('painel sem rota da Pluto'));
+                }
                 const ctrl = window.AbortController ? new AbortController() : null;
                 const timer = setTimeout(() => ctrl && ctrl.abort(), PLUTO_BOOT_TIMEOUT);
-                return fetch(PLUTO_BOOT_URL + '?' + params, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+                return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
                     .then((r) => {
                         if (!r.ok) throw new Error('sessão HTTP ' + r.status);
                         return r.json();
                     })
-                    .then((boot) => {
-                        const stitcher = boot.servers && boot.servers.stitcher;
-                        if (!stitcher || !boot.sessionToken || !boot.stitcherParams) {
-                            throw new Error('sessão sem endereço do canal');
-                        }
-                        return {
-                            url: stitcher + '/v2/stitch/hls/channel/' + canal + '/master.m3u8?'
-                                + boot.stitcherParams + '&jwt=' + encodeURIComponent(boot.sessionToken)
-                                + '&masterJWTPassthrough=true',
-                            refreshSec: parseInt(boot.refreshInSec, 10) || 4 * 3600,
-                        };
+                    .then((d) => {
+                        if (!d.url) throw new Error('sessão sem endereço do canal');
+                        return { url: d.url, refreshSec: parseInt(d.renovar, 10) || 4 * 3600 };
                     })
                     .finally(() => clearTimeout(timer));
             },
 
             /** Carrega o hls.js, abre a sessão e toca o canal. */
             startPluto(which, src) {
-                Promise.all([this.loadHls(), this.plutoBoot(src.pluto)])
+                Promise.all([this.loadHls(), this.plutoBoot()])
                     .then(([, sessao]) => {
                         if (this.currentSource !== which || this.player) return;
                         this.playPluto(which, sessao);

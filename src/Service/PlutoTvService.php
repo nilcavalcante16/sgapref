@@ -13,10 +13,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * Lista de canais da Pluto TV no Brasil, para escolher no admin (SGAPref).
  *
  * A Pluto TV não tem embed nem API pública: os endereços abaixo são os que o
- * site pluto.tv usa. O servidor só monta a lista de canais; quem abre a
- * sessão e toca o canal é o próprio painel (o token da Pluto fica preso ao IP
- * de quem pediu). Guardada por algumas horas; se a Pluto não responder, o
- * admin mostra só o canal já salvo.
+ * site pluto.tv usa. O servidor monta a lista de canais (guardada por algumas
+ * horas; se a Pluto não responder, o admin mostra só o canal já salvo) e abre
+ * a sessão do painel: o boot da Pluto só aceita CORS de localhost, então o
+ * navegador da TV não consegue abri-la sozinho. O token fica preso ao IP
+ * público, que é o mesmo da VM e das TVs (mesma saída de internet).
  */
 class PlutoTvService
 {
@@ -56,6 +57,65 @@ class PlutoTvService
 
             return $dados;
         });
+    }
+
+    /**
+     * Abre uma sessão na Pluto e devolve o endereço HLS do canal e em quantos
+     * segundos renovar. null se a Pluto não respondeu.
+     *
+     * @return array{url: string, renovar: int}|null
+     */
+    public function sessao(string $canal, string $clientId): ?array
+    {
+        if (!preg_match(self::CANAL_REGEX, $canal)) {
+            return null;
+        }
+        try {
+            $boot = $this->boot($clientId, $canal);
+        } catch (\Throwable $e) {
+            $this->logger->warning('Pluto TV: falha ao abrir sessão', ['canal' => $canal, 'erro' => $e->getMessage()]);
+
+            return null;
+        }
+        $stitcher = (string) ($boot['servers']['stitcher'] ?? '');
+        $params = (string) ($boot['stitcherParams'] ?? '');
+        $token = (string) ($boot['sessionToken'] ?? '');
+        if (!str_starts_with($stitcher, 'https://') || $params === '' || $token === '') {
+            $this->logger->warning('Pluto TV: sessão incompleta', ['canal' => $canal]);
+
+            return null;
+        }
+
+        return [
+            'url' => $stitcher . '/v2/stitch/hls/channel/' . $canal . '/master.m3u8?' . $params
+                . '&jwt=' . rawurlencode($token) . '&masterJWTPassthrough=true',
+            'renovar' => max(600, (int) ($boot['refreshInSec'] ?? 0) ?: 4 * 3600),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function boot(string $clientId, ?string $canal = null): array
+    {
+        $query = [
+            'appName' => 'web',
+            'appVersion' => '9.0.0',
+            'deviceVersion' => '130.0.0',
+            'deviceModel' => 'web',
+            'deviceMake' => 'firefox',
+            'deviceType' => 'web',
+            'clientID' => $clientId,
+            'clientModelNumber' => '1.0.0',
+            'serverSideAds' => 'false',
+        ];
+        if ($canal !== null) {
+            $query['channelID'] = $canal;
+        }
+
+        return $this->httpClient->request('GET', self::BOOT_URL, [
+            'headers' => ['User-Agent' => self::USER_AGENT],
+            'query' => $query,
+            'timeout' => 10,
+        ])->toArray();
     }
 
     /** Nome do canal, se ele estiver na lista. */
@@ -103,21 +163,7 @@ class PlutoTvService
     private function consulta(): array
     {
         try {
-            $boot = $this->httpClient->request('GET', self::BOOT_URL, [
-                'headers' => ['User-Agent' => self::USER_AGENT],
-                'query' => [
-                    'appName' => 'web',
-                    'appVersion' => '9.0.0',
-                    'deviceVersion' => '130.0.0',
-                    'deviceModel' => 'web',
-                    'deviceMake' => 'chrome',
-                    'deviceType' => 'web',
-                    'clientID' => bin2hex(random_bytes(16)),
-                    'clientModelNumber' => '1.0.0',
-                    'serverSideAds' => 'false',
-                ],
-                'timeout' => 10,
-            ])->toArray();
+            $boot = $this->boot(bin2hex(random_bytes(16)));
             $token = (string) ($boot['sessionToken'] ?? '');
             if ($token === '') {
                 throw new \RuntimeException('sem sessionToken');

@@ -27,6 +27,7 @@
     data-voz-url="{{ path('painel_voz', { publicId: painel.publicId, id: 0 })|slice(0, -1) }}"
     data-video-url="{{ path('painel_video', { publicId: painel.publicId }) }}"
     data-live-url="{{ path('painel_live', { publicId: painel.publicId }) }}"
+    data-pluto-url="{{ path('painel_pluto', { publicId: painel.publicId }) }}"
     data-hls-src="{{ asset('js/hls.min.js') }}">
     <div id="painel">
         <div id="featured" :class="{ flash: isFlash }">
