@@ -76,6 +76,30 @@ use Symfony\Contracts\Translation\TranslatorInterface;
  */
 class AtendimentoService implements AtendimentoServiceInterface
 {
+    /**
+     * SGAPref: senha preferencial leva "P" antes da sigla do serviço (PA002),
+     * para diferenciar também na leitura em voz, não só pela cor. A numeração
+     * continua a do serviço (A001, PA002, A003...). A coluna da sigla tem 3
+     * caracteres: sigla de serviço com 3 letras fica sem o prefixo.
+     */
+    public const PREFIXO_PRIORIDADE = 'P';
+    private const SIGLA_MAX = 3;
+
+    public static function ehPreferencial(?PrioridadeInterface $prioridade): bool
+    {
+        return $prioridade !== null && $prioridade->getPeso() > 0;
+    }
+
+    public static function siglaComPrioridade(string $sigla, ?PrioridadeInterface $prioridade): string
+    {
+        $comPrefixo = self::PREFIXO_PRIORIDADE . $sigla;
+        if (!self::ehPreferencial($prioridade) || strlen($comPrefixo) > self::SIGLA_MAX) {
+            return $sigla;
+        }
+
+        return $comPrefixo;
+    }
+
     public function __construct(
         private readonly ClockInterface $clock,
         private readonly StorageInterface $storage,
@@ -501,7 +525,7 @@ class AtendimentoService implements AtendimentoServiceInterface
             ->setLocal(null)
             ->setNumeroLocal(null);
 
-        $atendimento->getSenha()->setSigla($su->getSigla());
+        $atendimento->getSenha()->setSigla(self::siglaComPrioridade($su->getSigla(), $prioridade));
 
         if ($agendamento) {
             $timezone = $unidade->getDateTimeZone();
@@ -728,6 +752,14 @@ class AtendimentoService implements AtendimentoServiceInterface
         $atendimento
             ->setServico($novoServico)
             ->setPrioridade($novaPrioridade);
+
+        // SGAPref: a senha ganha/perde o "P" se a prioridade mudou
+        $senha = $atendimento->getSenha();
+        $siglaBase = (string) $senha->getSigla();
+        if (self::ehPreferencial($prioridadeAnterior) && str_starts_with($siglaBase, self::PREFIXO_PRIORIDADE)) {
+            $siglaBase = substr($siglaBase, strlen(self::PREFIXO_PRIORIDADE));
+        }
+        $senha->setSigla(self::siglaComPrioridade($siglaBase, $atendimento->getPrioridade()));
 
         $em = $this->storage->getManager();
         $em->persist($atendimento);
