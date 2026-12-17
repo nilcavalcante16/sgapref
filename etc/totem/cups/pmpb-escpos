@@ -5,21 +5,28 @@
 #
 # Cada página do PDF é renderizada a 203 dpi, recortada no conteúdo (corta as
 # margens em branco, economiza papel), centralizada em 576 pontos (72 mm) e
-# enviada com GS v 0 em faixas, num ritmo que a impressora acompanha; no fim
-# de cada página avança e corta.
+# enviada com GS v 0 em faixas; no fim de cada página avança e corta.
+#
+# Controle de fluxo: a impressora não segura o envio quando o buffer enche;
+# se os dados chegam mais rápido do que ela imprime, ela perde bytes e sai
+# caractere estranho. Ela imprime bem mais devagar nas partes escuras (o
+# brasão: ~270 linhas/s) e com a cabeça quente. Por isso, a cada bloco de
+# faixas o filtro manda GS r 1 (status), que ela só responde ao chegar nele,
+# e não deixa mais de JANELA blocos pendentes. A resposta volta pelo canal de
+# retorno do CUPS (fd 3). Sem resposta, cai para um ritmo fixo e lento.
 #
 # Argumentos CUPS: job user title copies options [arquivo]
-import os, subprocess, sys, tempfile, time
+import os, select, subprocess, sys, tempfile, time
 from PIL import Image, ImageOps
 
 LARGURA = 576      # pontos imprimíveis (72 mm a 8 pontos/mm)
 DPI = 203
 FAIXA = 24         # linhas por comando GS v 0
-# Ritmo de envio. A impressora não segura o envio quando o buffer enche: se
-# os dados chegam mais rápido do que ela imprime (a cabeça quente imprime mais
-# devagar, por isso falhava a partir da 2ª senha seguida), ela perde bytes e
-# imprime caracteres estranhos. 400 linhas/s = 50 mm/s, ~2,5 s por senha.
-LINHAS_POR_SEG = 400
+BLOCO = 4          # faixas entre um pedido de status e outro (96 linhas)
+JANELA = 2         # blocos enviados à frente do que já foi impresso
+ESPERA = 5.0       # segundos de espera pela resposta antes de desistir
+LINHAS_POR_SEG = 150   # ritmo de reserva, se não houver resposta
+STATUS = b"\x1dr\x01"
 MARGEM = 8         # pontos de folga em volta do conteúdo
 
 
@@ -62,17 +69,62 @@ def escpos(im):
     yield 0, b"\n" * 4 + b"\x1dVB\x00"   # avança e corte parcial
 
 
-def envia(saida, pedacos):
-    """Escreve no ritmo que a impressora acompanha."""
+class Retorno:
+    """Respostas da impressora pelo canal de retorno do CUPS (fd 3)."""
+
+    def __init__(self):
+        try:
+            os.fstat(3)
+            self.fd = 3
+        except OSError:
+            self.fd = None
+        self.ok = self.fd is not None
+        self.limpa()
+
+    def limpa(self):
+        while self.ok and select.select([self.fd], [], [], 0)[0]:
+            if not os.read(self.fd, 64):
+                break
+
+    def espera(self, n):
+        """Espera n bytes de resposta; False se não vierem a tempo."""
+        fim = time.monotonic() + ESPERA * n
+        while self.ok and n > 0:
+            resta = fim - time.monotonic()
+            if resta <= 0 or not select.select([self.fd], [], [], resta)[0]:
+                return False
+            lido = os.read(self.fd, n)
+            if not lido:
+                return False
+            n -= len(lido)
+        return self.ok
+
+
+def envia(saida, retorno, pedacos):
+    """Escreve sem passar à frente do que a impressora já imprimiu."""
+    pendentes = 0
+    faixas = linhas = 0
     inicio = time.monotonic()
-    linhas = 0
     for h, dados in pedacos:
         saida.write(dados)
-        saida.flush()
+        faixas += 1
         linhas += h
-        atraso = inicio + linhas / LINHAS_POR_SEG - time.monotonic()
-        if atraso > 0:
-            time.sleep(atraso)
+        if retorno.ok and (faixas % BLOCO == 0 or h == 0):
+            saida.write(STATUS)
+            saida.flush()
+            pendentes += 1
+            limite = 0 if h == 0 else JANELA - 1
+            if pendentes > limite:
+                if retorno.espera(pendentes - limite):
+                    pendentes = limite
+                else:
+                    sys.stderr.write("WARNING: impressora não respondeu ao status; usando ritmo fixo\n")
+                    retorno.ok = False
+        saida.flush()
+        if not retorno.ok:
+            atraso = inicio + linhas / LINHAS_POR_SEG - time.monotonic()
+            if atraso > 0:
+                time.sleep(atraso)
 
 
 def main():
@@ -92,13 +144,15 @@ def main():
     try:
         saida = sys.stdout.buffer
         saida.write(b"\x1b@")   # reinicia a impressora
+        saida.flush()
+        retorno = Retorno()
         n = 0
         for pagina in paginas(pdf):
             im = prepara(pagina)
             if im is None:
                 continue
             for _ in range(copias):
-                envia(saida, escpos(im))
+                envia(saida, retorno, escpos(im))
             n += 1
         saida.flush()
         log(f"{n} página(s) enviadas")
