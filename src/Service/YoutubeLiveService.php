@@ -65,8 +65,10 @@ class YoutubeLiveService
         if (!preg_match('#<link rel="canonical" href="https://www\.youtube\.com/watch\?v=([\w-]{11})"#', $html, $m)) {
             return null;   // sem live: o canonical aponta para o canal
         }
-        if (!str_contains($html, '"isLiveNow":true')) {
-            return null;   // live agendada ou já encerrada
+        // A página varia: às vezes traz "isLiveNow", às vezes só "isLive" (de
+        // videoDetails). Live agendada ou já encerrada não tem nenhum dos dois.
+        if (!str_contains($html, '"isLiveNow":true') && !str_contains($html, '"isLive":true')) {
+            return null;
         }
 
         return $m[1];
