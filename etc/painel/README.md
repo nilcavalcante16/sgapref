@@ -29,3 +29,9 @@ Volume: saída HDMI da TV (Philco) em 80% e Firefox em 100%
 (`wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.80`). O WirePlumber guarda o valor em
 `~/.local/state/wireplumber/default-routes`, então vale depois do reinício.
 Legendas automáticas do YouTube ficam ligadas (decisão de 17/12/2026).
+
+Vídeo atual (17/12/2026): canal da Jovem Pan News (`UCP391YRAjSOdM_bwievgaZA`)
+no campo YouTube do admin. Para canal, o servidor descobre a live no ar
+(`YoutubeLiveService`, rota `/painel/{id}/live`) e o painel toca pelo ID do
+vídeo; o embed `live_stream?channel=` do YouTube não tocava. Sem live, toca os
+vídeos locais e volta sozinho quando a live começa.
