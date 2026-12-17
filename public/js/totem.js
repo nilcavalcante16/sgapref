@@ -20,6 +20,7 @@
 
     let servicoId = null
     let ocupado = false
+    let aoTeclar = null   // tratador do teclado numérico, se ligado
     let timerVolta = null
 
     const telas = document.querySelectorAll('.tela')
@@ -127,7 +128,7 @@
             botao.click()
         }
 
-        document.addEventListener('keydown', (e) => {
+        aoTeclar = (e) => {
             if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) {
                 return
             }
@@ -166,18 +167,30 @@
                 }
                 aperta(botao)
             }
-        })
+        }
+        document.addEventListener('keydown', aoTeclar)
     }
 
+    // A impressão passa o foco para o iframe; sem isto, as teclas da senha
+    // seguinte iriam para ele e o totem parecia travado.
     const iframe = document.getElementById('impressao')
+    const devolveFoco = () => {
+        iframe.blur()
+        window.focus()
+    }
     const imprime = (url) => {
         iframe.onload = () => {
             try {
+                if (aoTeclar) {
+                    iframe.contentWindow.addEventListener('keydown', aoTeclar)
+                }
                 iframe.contentWindow.focus()
                 iframe.contentWindow.print()
             } catch (e) {
                 console.error('Falha ao imprimir', e)
             }
+            devolveFoco()
+            setTimeout(devolveFoco, 500)
         }
         iframe.src = url
     }
