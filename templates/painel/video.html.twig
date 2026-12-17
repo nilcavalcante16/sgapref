@@ -51,7 +51,7 @@
                 <div class="mb-4">
                     <label class="form-label d-block">Fonte do vídeo</label>
                     <div class="btn-group w-100" role="group" aria-label="Fonte do vídeo">
-                        {% for valor, rotulo in { youtube: 'YouTube', local: 'Vídeos locais', misto: 'Misto' } %}
+                        {% for valor, rotulo in { youtube: 'YouTube', local: 'Vídeos locais', misto: 'Misto', pluto: 'Pluto TV' } %}
                             <input type="radio" class="btn-check" name="fonte" id="fonte-{{ valor }}" value="{{ valor }}" autocomplete="off" {{ config.fonte == valor ? 'checked' }}>
                             <label class="btn btn-outline-primary" for="fonte-{{ valor }}">{{ rotulo }}</label>
                         {% endfor %}
@@ -62,6 +62,7 @@
                     <div class="form-text" data-fonte-ajuda="youtube">Playlist, vídeo ou live do YouTube. Precisa de internet.</div>
                     <div class="form-text" data-fonte-ajuda="local">Os vídeos da pasta do servidor, em sequência e em loop. Não depende de internet.</div>
                     <div class="form-text" data-fonte-ajuda="misto">YouTube com os vídeos locais intercalados. Se o YouTube cair, ficam só os locais.</div>
+                    <div class="form-text" data-fonte-ajuda="pluto">Um canal ao vivo da Pluto TV (gratuita, com comerciais). Precisa de internet. Se a Pluto falhar, tocam os vídeos locais, se houver.</div>
                 </div>
 
                 <div data-fonte-mostra="misto">
@@ -114,6 +115,42 @@
                         <div class="form-text">
                             Toca quando o vídeo principal falha ou a live não está no ar. Se o principal for uma live,
                             o painel confere a cada 3 minutos e volta para ela sozinho.
+                        </div>
+                    </div>
+                </div>
+
+                <div data-fonte-mostra="pluto">
+                    <div class="mb-3">
+                        <label for="video-pluto" class="form-label">Canal da Pluto TV</label>
+                        <select class="form-select {{ errors.pluto is defined ? 'is-invalid' }}" id="video-pluto" name="pluto">
+                            <option value="">— escolha —</option>
+                            {% for categoria, canais in plutoCanais %}
+                                <optgroup label="{{ categoria }}">
+                                    {% for canal in canais %}
+                                        <option value="{{ canal.id }}" {{ canal.id == config.pluto ? 'selected' }}>{{ canal.nome }}</option>
+                                    {% endfor %}
+                                </optgroup>
+                            {% endfor %}
+                            {% if config.pluto and not plutoNaLista %}
+                                <option value="{{ config.pluto }}" selected>{{ config.pluto_nome ?: config.pluto }}</option>
+                            {% endif %}
+                        </select>
+                        {% if errors.pluto is defined %}
+                            <div class="invalid-feedback">{{ errors.pluto }}</div>
+                        {% endif %}
+                        {% if not plutoCanais %}
+                            <div class="form-text text-warning">
+                                <i class="fa fa-exclamation-triangle"></i> Não foi possível buscar a lista de canais na Pluto TV agora. Cole o link do canal abaixo.
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="mb-3">
+                        <label for="video-pluto-link" class="form-label">ou cole o link do canal <span class="text-muted">(opcional)</span></label>
+                        <input type="text" class="form-control" id="video-pluto-link" name="pluto_link"
+                               value="{{ plutoLink }}" placeholder="https://pluto.tv/br/live-tv/…">
+                        <div class="form-text">
+                            Abra o canal em <a href="https://pluto.tv/br/live-tv" target="_blank" rel="noopener">pluto.tv</a> e copie o endereço.
+                            Sem o login da Pluto e sem custo, mas os comerciais do canal aparecem na TV.
                         </div>
                     </div>
                 </div>
@@ -188,6 +225,7 @@
                         <h5 class="card-title fs-6"><i class="fa fa-info-circle text-primary"></i> Como funciona</h5>
                         <ul class="ps-3 mb-0">
                             <li class="mb-1">Vídeo gravado pausa enquanto a senha aparece e continua de onde parou; live continua rodando para não atrasar.</li>
+                            <li class="mb-1">Canal da Pluto TV é ao vivo: continua rodando (com volume baixo, se tiver som) enquanto a senha aparece.</li>
                             <li class="mb-1">Vídeos indisponíveis na playlist ou com defeito na pasta são pulados.</li>
                             <li class="mb-1">Se o YouTube falhar (sem internet, vídeo bloqueado), o painel toca os vídeos locais, se houver; senão volta ao modo normal e tenta de novo em 5 minutos.</li>
                             <li class="mb-1">Os painéis abertos aplicam a mudança sozinhos em até 1 minuto.</li>

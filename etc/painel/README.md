@@ -3,7 +3,7 @@
 PC `painel` (Xubuntu 26.10, X11/xfce, Wi-Fi, login automático do usuário
 `prefeitura`) ligado na TV Philco pela HDMI. Abre o painel TRIBUTOS
 (`https://192.168.15.130/painel/01a27a2d-9617-780e-9e2f-b890ac380494`) no Firefox
-em quiosque. Vídeo (YouTube/local/misto) e voz das senhas são configurados no
+em quiosque. Vídeo (YouTube/local/misto/Pluto TV) e voz das senhas são configurados no
 admin do SGA (Painéis), não na URL.
 
 | Arquivo | Vai para |
@@ -35,3 +35,15 @@ no campo YouTube do admin. Para canal, o servidor descobre a live no ar
 (`YoutubeLiveService`, rota `/painel/{id}/live`) e o painel toca pelo ID do
 vídeo; o embed `live_stream?channel=` do YouTube não tocava. Sem live, toca os
 vídeos locais e volta sozinho quando a live começa.
+
+Pluto TV (fonte "Pluto TV" no admin, desde 17/12/2026): não há embed nem API
+pública; o painel faz o que o site pluto.tv faz. Abre uma sessão em
+`boot.pluto.tv/v4/start` (o token fica preso ao IP público da TV e é renovado
+sozinho antes de vencer), e toca o HLS do canal num `<video>` com o hls.js
+(`public/js/hls.min.js`, v1.7.5, Apache-2.0, guardado no projeto, sem CDN).
+O servidor só busca a lista de canais do Brasil para o admin (`PlutoTvService`,
+cache de 6 h). A Pluto aceita o CORS de origem por IP (`https://192.168.15.130`)
+e recusa outras, como `localhost` ou um domínio qualquer: se o painel passar a
+ser aberto por nome, a Pluto pode parar de tocar. Os comerciais do canal
+aparecem. Se a Pluto falhar, tocam os vídeos locais e a Pluto é tentada de novo
+em 5 minutos.

@@ -14,8 +14,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * módulo novosga/panel-bundle.
  *
  * Fontes: YouTube, vídeos locais (pasta public/videos, que na produção é a
- * pasta /opt/novosga/videos da VM montada só leitura) ou misto (YouTube com
- * vídeos locais intercalados).
+ * pasta /opt/novosga/videos da VM), misto (YouTube com vídeos locais
+ * intercalados) ou um canal da Pluto TV.
  *
  * Enquanto nunca foi salva, o painel continua aceitando os parâmetros da URL
  * (?youtube=, ?reserva=, ?tempo=, ?som=1). Depois de salva, vale a do admin.
@@ -32,7 +32,8 @@ class PainelVideoService
     public const FONTE_YOUTUBE = 'youtube';
     public const FONTE_LOCAL = 'local';
     public const FONTE_MISTO = 'misto';
-    public const FONTES = [self::FONTE_YOUTUBE, self::FONTE_LOCAL, self::FONTE_MISTO];
+    public const FONTE_PLUTO = 'pluto';
+    public const FONTES = [self::FONTE_YOUTUBE, self::FONTE_LOCAL, self::FONTE_MISTO, self::FONTE_PLUTO];
 
     /** Misto: minutos de YouTube entre um bloco de vídeos locais e outro. */
     public const MISTO_MINUTOS_PADRAO = 10;
@@ -54,7 +55,7 @@ class PainelVideoService
     }
 
     /**
-     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}|null
+     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}|null
      *         null quando nunca foi configurado no admin
      */
     public function load(PainelInterface $painel): ?array
@@ -80,7 +81,7 @@ class PainelVideoService
      * Configuração salva antes de existir "fonte" vale como YouTube.
      *
      * @param array<string,mixed> $value
-     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}
+     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}
      */
     public static function normalize(array $value): array
     {
@@ -88,12 +89,18 @@ class PainelVideoService
         $fonte = (string) ($value['fonte'] ?? self::FONTE_YOUTUBE);
         $minutos = (int) ($value['misto_minutos'] ?? self::MISTO_MINUTOS_PADRAO);
         $videos = (int) ($value['misto_videos'] ?? self::MISTO_VIDEOS_PADRAO);
+        $pluto = trim((string) ($value['pluto'] ?? ''));
+        if (!preg_match(PlutoTvService::CANAL_REGEX, $pluto)) {
+            $pluto = '';
+        }
 
         return [
             'ativo' => (bool) ($value['ativo'] ?? false),
             'fonte' => in_array($fonte, self::FONTES, true) ? $fonte : self::FONTE_YOUTUBE,
             'youtube' => trim((string) ($value['youtube'] ?? '')),
             'reserva' => trim((string) ($value['reserva'] ?? '')),
+            'pluto' => $pluto,
+            'pluto_nome' => $pluto !== '' ? trim((string) ($value['pluto_nome'] ?? '')) : '',
             'tempo' => max(self::TEMPO_MIN, min(self::TEMPO_MAX, $tempo ?: self::TEMPO_PADRAO)),
             'som' => (bool) ($value['som'] ?? false),
             'misto_minutos' => max(self::MISTO_MINUTOS_MIN, min(self::MISTO_MINUTOS_MAX, $minutos ?: self::MISTO_MINUTOS_PADRAO)),

@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Service\PainelVideoService;
 use App\Service\PainelVozService;
+use App\Service\PlutoTvService;
 use Novosga\Entity\PainelInterface;
 use Novosga\Entity\UsuarioInterface;
 use Novosga\Service\PainelServiceInterface;
@@ -15,7 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Tela de configuração do vídeo (YouTube, vídeos locais ou misto) do painel — Prefeitura de Pereira
+ * Tela de configuração do vídeo (YouTube, vídeos locais, misto ou Pluto TV) do painel — Prefeitura de Pereira
  * Barreto. Fica sob /novosga.panel, então o AccessListener já exige o módulo
  * Painel (ou admin), como as demais telas do módulo.
  */
@@ -27,6 +28,7 @@ class PainelVideoController extends AbstractController
         PainelServiceInterface $painelService,
         PainelVideoService $videoService,
         PainelVozService $vozService,
+        PlutoTvService $plutoService,
         int $id,
     ): Response {
         /** @var UsuarioInterface */
@@ -44,11 +46,19 @@ class PainelVideoController extends AbstractController
         $errors = [];
         $locais = $videoService->listLocal();
         $voz = $vozService->load($painel) ?? PainelVozService::normalize([]);
+        $plutoLink = '';
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('painel-video-' . $id, (string) $request->request->get('_token'))) {
                 throw $this->createAccessDeniedException();
             }
+
+            // canal da Pluto: o link colado vale mais que a lista
+            $plutoLink = trim((string) $request->request->get('pluto_link', ''));
+            $pluto = $plutoLink !== ''
+                ? (string) $plutoService->parse($plutoLink)
+                : (string) $request->request->get('pluto', '');
+            $plutoNome = $pluto === $config['pluto'] ? $config['pluto_nome'] : '';
 
             $config = PainelVideoService::normalize([
                 'ativo' => $request->request->getBoolean('ativo'),
@@ -57,6 +67,8 @@ class PainelVideoController extends AbstractController
                 'misto_videos' => (int) $request->request->get('misto_videos', PainelVideoService::MISTO_VIDEOS_PADRAO),
                 'youtube' => (string) $request->request->get('youtube', ''),
                 'reserva' => (string) $request->request->get('reserva', ''),
+                'pluto' => $pluto,
+                'pluto_nome' => $plutoService->nome($pluto) ?? $plutoNome,
                 'tempo' => (int) $request->request->get('tempo', PainelVideoService::TEMPO_PADRAO),
                 'som' => $request->request->getBoolean('som'),
             ]);
@@ -81,6 +93,12 @@ class PainelVideoController extends AbstractController
                 } elseif (!PainelVideoService::parseYouTube($valor)) {
                     $errors[$campo] = $nome . ': link do YouTube não reconhecido.';
                 }
+            }
+
+            if ($plutoLink !== '' && $config['pluto'] === '') {
+                $errors['pluto'] = 'Link da Pluto TV não reconhecido. Use o link do canal (pluto.tv/br/live-tv/…) ou escolha na lista.';
+            } elseif ($config['ativo'] && $config['fonte'] === PainelVideoService::FONTE_PLUTO && $config['pluto'] === '') {
+                $errors['pluto'] = 'Escolha o canal da Pluto TV.';
             }
 
             if ($config['ativo'] && PainelVideoService::usaLocal($config) && !$locais) {
@@ -125,6 +143,9 @@ class PainelVideoController extends AbstractController
             'extensoes' => PainelVideoService::EXTENSOES_LOCAIS,
             'voz' => $voz,
             'vozDisponivel' => $vozService->disponivel(),
+            'plutoCanais' => $plutoService->canaisPorCategoria(),
+            'plutoNaLista' => $config['pluto'] !== '' && $plutoService->nome($config['pluto']) !== null,
+            'plutoLink' => $plutoLink,
         ]);
     }
 }

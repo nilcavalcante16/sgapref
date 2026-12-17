@@ -9,11 +9,12 @@
     const MAX_HISTORY = 9;
     // Modo vídeo: configurado no admin (Painéis → vídeo) ou, enquanto não
     // houver configuração salva lá, pela URL:
-    //   ?fonte=youtube|local|misto&youtube=<playlist, vídeo, live ou canal>
-    //   &reserva=<playlist ou vídeo>&tempo=<seg>&som=1
-    // Fontes: YouTube; vídeos locais (pasta do servidor, sem internet); ou
-    // misto (YouTube com blocos de vídeos locais intercalados). Com vídeos
-    // locais na pasta, eles também cobrem o YouTube quando ele falha.
+    //   ?fonte=youtube|local|misto|pluto&youtube=<playlist, vídeo, live ou canal>
+    //   &reserva=<playlist ou vídeo>&pluto=<ID do canal>&tempo=<seg>&som=1
+    // Fontes: YouTube; vídeos locais (pasta do servidor, sem internet);
+    // misto (YouTube com blocos de vídeos locais intercalados); ou um canal
+    // da Pluto TV (HLS tocado com hls.js). Com vídeos locais na pasta, eles
+    // também cobrem o YouTube/Pluto quando falham.
     // De quanto em quanto tempo confere se a configuração do admin mudou
     const VIDEO_CONFIG_CHECK = 60 * 1000;
     const VIDEO_API_TIMEOUT = 20000;
@@ -32,6 +33,11 @@
     const VOZ_PAUSA_REPETICAO = 700;
     const VOZ_TIMEOUT = 15000;
     const VOZ_MAX_FILA = 3;
+    // Pluto TV: sessão (boot) e vídeo parado sem avançar = travado
+    const PLUTO_BOOT_URL = 'https://boot.pluto.tv/v4/start';
+    const PLUTO_BOOT_TIMEOUT = 20000;
+    const PLUTO_FROZEN = 20000;
+    const PLUTO_MAX_RECOVERIES = 3;
 
     /**
      * Interpreta os parâmetros ?youtube= / ?reserva= : aceita link do YouTube
@@ -379,6 +385,7 @@
                     fonte: params.get('fonte') || 'youtube',
                     youtube: params.get('youtube'),
                     reserva: params.get('reserva'),
+                    pluto: params.get('pluto'),
                     tempo: parseInt(params.get('tempo'), 10),
                     som: params.get('som') === '1',
                 };
@@ -438,12 +445,17 @@
                 if (!cfg) {
                     return;
                 }
-                let fonte = ['youtube', 'local', 'misto'].includes(cfg.fonte) ? cfg.fonte : 'youtube';
+                let fonte = ['youtube', 'local', 'misto', 'pluto'].includes(cfg.fonte) ? cfg.fonte : 'youtube';
                 this.localVideos = this.localPlaylist();
                 const local = this.localVideos.length ? { local: true } : null;
-                const primary = fonte !== 'local' ? parseYouTube(cfg.youtube) : null;
+                let primary = null;
+                if (fonte === 'pluto') {
+                    primary = /^[0-9a-f]{24}$/.test(cfg.pluto || '') ? { pluto: cfg.pluto } : null;
+                } else if (fonte !== 'local') {
+                    primary = parseYouTube(cfg.youtube);
+                }
                 if (fonte !== 'local' && !primary) {
-                    // misto sem link do YouTube vira só local
+                    // misto sem link do YouTube (ou Pluto sem canal) vira só local
                     fonte = 'local';
                 }
                 if (fonte === 'local' && !local) {
@@ -456,7 +468,7 @@
                 this.videoMuted = !cfg.som;
                 this.sources = {
                     primary,
-                    reserve: primary ? parseYouTube(cfg.reserva) : null,
+                    reserve: primary && !primary.pluto ? parseYouTube(cfg.reserva) : null,
                     local,
                 };
                 this.currentSource = null;
@@ -477,6 +489,10 @@
                 if (fonte === 'local') {
                     // não depende de internet: nem carrega a API do YouTube
                     this.playSource('local');
+                    return;
+                }
+                if (fonte === 'pluto') {
+                    this.playSource('primary');
                     return;
                 }
 
@@ -598,6 +614,10 @@
                     this.playLocal();
                     return;
                 }
+                if (src && src.pluto) {
+                    this.startPluto(which, src);
+                    return;
+                }
                 if (this.mixMinutes) {
                     // misto: depois de N minutos de YouTube, um bloco de vídeos locais
                     this._mixTimer = setTimeout(() => this.mixToLocal(), this.mixMinutes * 60 * 1000);
@@ -700,6 +720,227 @@
                     return;
                 }
                 this.player = player;
+            },
+
+            /* ── Pluto TV ──────────────────────────────────────── */
+
+            /** Carrega o hls.js (public/js/hls.min.js) uma vez. */
+            loadHls() {
+                if (window.Hls) {
+                    return Promise.resolve();
+                }
+                if (!this._hlsPromise) {
+                    this._hlsPromise = new Promise((resolve, reject) => {
+                        const tag = document.createElement('script');
+                        tag.src = this.$el.dataset.hlsSrc;
+                        tag.onload = () => resolve();
+                        tag.onerror = () => {
+                            this._hlsPromise = null;
+                            tag.remove();
+                            reject(new Error('hls.js não carregou'));
+                        };
+                        document.head.appendChild(tag);
+                    });
+                }
+                return this._hlsPromise;
+            },
+
+            /** Identificação fixa deste navegador para a Pluto (como o site faz). */
+            plutoDeviceId() {
+                const KEY = 'sgapref.plutoDevice';
+                let id = null;
+                try {
+                    id = localStorage.getItem(KEY);
+                } catch (e) { /* ignora */ }
+                if (!id) {
+                    id = (window.crypto && crypto.randomUUID)
+                        ? crypto.randomUUID()
+                        : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+                            const r = Math.random() * 16 | 0;
+                            return (c === 'x' ? r : (r & 3 | 8)).toString(16);
+                        });
+                    try {
+                        localStorage.setItem(KEY, id);
+                    } catch (e) { /* ignora */ }
+                }
+                return id;
+            },
+
+            /**
+             * Abre uma sessão na Pluto TV (o token fica preso ao IP da TV) e
+             * devolve o endereço HLS do canal e a validade da sessão.
+             */
+            plutoBoot(canal) {
+                const params = new URLSearchParams({
+                    appName: 'web',
+                    appVersion: '9.0.0',
+                    deviceVersion: '130.0.0',
+                    deviceModel: 'web',
+                    deviceMake: 'firefox',
+                    deviceType: 'web',
+                    clientID: this.plutoDeviceId(),
+                    clientModelNumber: '1.0.0',
+                    serverSideAds: 'false',
+                    channelID: canal,
+                });
+                const ctrl = window.AbortController ? new AbortController() : null;
+                const timer = setTimeout(() => ctrl && ctrl.abort(), PLUTO_BOOT_TIMEOUT);
+                return fetch(PLUTO_BOOT_URL + '?' + params, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+                    .then((r) => {
+                        if (!r.ok) throw new Error('sessão HTTP ' + r.status);
+                        return r.json();
+                    })
+                    .then((boot) => {
+                        const stitcher = boot.servers && boot.servers.stitcher;
+                        if (!stitcher || !boot.sessionToken || !boot.stitcherParams) {
+                            throw new Error('sessão sem endereço do canal');
+                        }
+                        return {
+                            url: stitcher + '/v2/stitch/hls/channel/' + canal + '/master.m3u8?'
+                                + boot.stitcherParams + '&jwt=' + encodeURIComponent(boot.sessionToken)
+                                + '&masterJWTPassthrough=true',
+                            refreshSec: parseInt(boot.refreshInSec, 10) || 4 * 3600,
+                        };
+                    })
+                    .finally(() => clearTimeout(timer));
+            },
+
+            /** Carrega o hls.js, abre a sessão e toca o canal. */
+            startPluto(which, src) {
+                Promise.all([this.loadHls(), this.plutoBoot(src.pluto)])
+                    .then(([, sessao]) => {
+                        if (this.currentSource !== which || this.player) return;
+                        this.playPluto(which, sessao);
+                    })
+                    .catch((e) => {
+                        if (this.currentSource !== which || this.player) return;
+                        this.sourceFailed('Pluto TV: ' + (e.name === 'AbortError' ? 'sessão não respondeu' : e.message));
+                    });
+            },
+
+            /**
+             * Player HLS (<video> + hls.js) com a mesma interface do player
+             * local. Canal da Pluto é ao vivo: segue tocando durante a senha.
+             */
+            playPluto(which, sessao) {
+                const Hls = window.Hls;
+                const video = document.createElement('video');
+                video.muted = true;
+                video.playsInline = true;
+                video.setAttribute('playsinline', '');
+                this.$refs.video.appendChild(video);
+
+                let state = 3;
+                let lastTime = -1;
+                let lastAdvance = Date.now();
+                let recoveries = 0;
+                let hls = null;
+
+                const player = {
+                    pluto: true,
+                    getPlayerState: () => {
+                        if (state === 1 && !video.paused) {
+                            // tocando mas a imagem não anda: travou
+                            if (video.currentTime !== lastTime) {
+                                lastTime = video.currentTime;
+                                lastAdvance = Date.now();
+                            } else if (Date.now() - lastAdvance > PLUTO_FROZEN) {
+                                return 3;
+                            }
+                        }
+                        return state;
+                    },
+                    playVideo: () => {
+                        const p = video.play();
+                        if (p && p.catch) {
+                            p.catch((e) => console.warn('[painel] Pluto TV não tocou:', e.message));
+                        }
+                    },
+                    pauseVideo: () => video.pause(),
+                    setVolume: (v) => { video.volume = Math.max(0, Math.min(1, v / 100)); },
+                    mute: () => { video.muted = true; },
+                    unMute: () => { video.muted = false; },
+                    destroy: () => {
+                        clearTimeout(this._plutoRefresh);
+                        try {
+                            if (hls) hls.destroy();
+                        } catch (e) { /* ignora */ }
+                        video.pause();
+                        video.removeAttribute('src');
+                        video.load();
+                        video.remove();
+                    },
+                };
+                this.player = player;
+                this.isLive = true;
+                const isCurrent = () => this.player === player;
+
+                const iniciar = () => {
+                    if (!isCurrent()) return;
+                    if (this.videoMuted) {
+                        video.muted = true;
+                    } else {
+                        video.muted = false;
+                        video.volume = this.showTicket ? LIVE_DUCK_VOLUME / 100 : 1;
+                    }
+                    player.playVideo();
+                };
+
+                video.addEventListener('playing', () => {
+                    if (!isCurrent()) return;
+                    state = 1;
+                    recoveries = 0;
+                    lastAdvance = Date.now();
+                    this.lastVideoOkAt = Date.now();
+                });
+                video.addEventListener('pause', () => {
+                    if (isCurrent()) state = 2;
+                });
+                video.addEventListener('waiting', () => {
+                    if (isCurrent()) state = 3;
+                });
+
+                if (Hls && Hls.isSupported()) {
+                    hls = new Hls({ liveSyncDurationCount: 3, backBufferLength: 30 });
+                    hls.on(Hls.Events.MANIFEST_PARSED, iniciar);
+                    hls.on(Hls.Events.ERROR, (ev, d) => {
+                        if (!isCurrent() || !d.fatal) return;
+                        console.warn('[painel] Pluto TV erro:', d.type, d.details);
+                        if (recoveries < PLUTO_MAX_RECOVERIES && d.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                            recoveries++;
+                            hls.recoverMediaError();
+                        } else if (recoveries < PLUTO_MAX_RECOVERIES && d.type === Hls.ErrorTypes.NETWORK_ERROR
+                            && d.details !== Hls.ErrorDetails.MANIFEST_LOAD_ERROR) {
+                            recoveries++;
+                            setTimeout(() => { if (isCurrent()) hls.startLoad(); }, 3000);
+                        } else {
+                            this.sourceFailed('Pluto TV: ' + d.details);
+                        }
+                    });
+                    hls.loadSource(sessao.url);
+                    hls.attachMedia(video);
+                } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                    video.src = sessao.url;
+                    video.addEventListener('loadedmetadata', iniciar, { once: true });
+                    video.addEventListener('error', () => {
+                        if (isCurrent()) this.sourceFailed('Pluto TV: erro no vídeo');
+                    });
+                } else {
+                    setTimeout(() => this.sourceFailed('navegador sem suporte a HLS'), 0);
+                    return;
+                }
+
+                // a sessão da Pluto vence: renova antes (fora da hora da senha)
+                const renovar = () => {
+                    if (!isCurrent()) return;
+                    if (this.showTicket) {
+                        this._plutoRefresh = setTimeout(renovar, 5000);
+                        return;
+                    }
+                    console.info('[painel] Pluto TV: renovando a sessão');
+                    this.playSource(which);
+                };
+                this._plutoRefresh = setTimeout(renovar, Math.max(600, sessao.refreshSec - 300) * 1000);
             },
 
             /** Misto: hora do bloco de vídeos locais (espera a senha sair da tela). */
@@ -818,10 +1059,10 @@
             localNext(player) {
                 const next = this.localIndex + 1;
                 const coberturaOuMisto = this.videoFonte !== 'local' && this.sources.primary;
-                const blocoAcabou = this.videoFonte === 'youtube' || this.localPlayed >= this.mixBlock;
+                const blocoAcabou = this.videoFonte !== 'misto' || this.localPlayed >= this.mixBlock;
                 if (coberturaOuMisto && blocoAcabou && Date.now() >= this.youtubeDownUntil) {
                     this.localIndex = next % this.localVideos.length;
-                    if (!window.YT || !window.YT.Player) {
+                    if (!this.sources.primary.pluto && (!window.YT || !window.YT.Player)) {
                         // a API do YouTube não carregou antes: recarrega para tentar de novo
                         window.location.reload();
                         return;
