@@ -69,6 +69,8 @@ class PainelVideoController extends AbstractController
                 'reserva' => (string) $request->request->get('reserva', ''),
                 'pluto' => $pluto,
                 'pluto_nome' => $plutoService->nome($pluto) ?? $plutoNome,
+                'pluto_youtube' => $request->request->getBoolean('pluto_youtube'),
+                'pluto_misto' => $request->request->getBoolean('pluto_misto'),
                 'tempo' => (int) $request->request->get('tempo', PainelVideoService::TEMPO_PADRAO),
                 'som' => $request->request->getBoolean('som'),
             ]);

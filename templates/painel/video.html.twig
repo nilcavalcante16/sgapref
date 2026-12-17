@@ -65,10 +65,10 @@
                     <div class="form-text" data-fonte-ajuda="pluto">Um canal ao vivo da Pluto TV (gratuita, com comerciais). Precisa de internet. Se a Pluto falhar, tocam os vídeos locais, se houver.</div>
                 </div>
 
-                <div data-fonte-mostra="misto">
+                <div data-fonte-mostra="misto pluto" id="bloco-misto">
                     <div class="row">
                         <div class="col-sm-6 mb-3">
-                            <label for="video-misto-minutos" class="form-label">YouTube entre os vídeos locais</label>
+                            <label for="video-misto-minutos" class="form-label"><span data-fonte-ajuda="misto">YouTube</span><span data-fonte-ajuda="pluto">Pluto TV</span> entre os vídeos locais</label>
                             <div class="input-group">
                                 <input type="number" class="form-control" id="video-misto-minutos" name="misto_minutos"
                                        value="{{ config.misto_minutos }}" min="{{ limites.mistoMinutosMin }}" max="{{ limites.mistoMinutosMax }}">
@@ -82,7 +82,7 @@
                         </div>
                     </div>
                     <div class="form-text mb-3 mt-n2">
-                        Ex.: 10 minutos e 1 vídeo = toca 10 minutos de YouTube, depois o próximo vídeo local, e volta ao YouTube.
+                        Ex.: 10 minutos e 1 vídeo = toca 10 minutos de vídeo, depois o próximo vídeo local, e volta.
                         Os vídeos locais seguem a ordem da pasta de um bloco para o outro.
                     </div>
                 </div>
@@ -143,6 +143,22 @@
                                 <i class="fa fa-exclamation-triangle"></i> Não foi possível buscar a lista de canais na Pluto TV agora. Cole o link do canal abaixo.
                             </div>
                         {% endif %}
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="video-pluto-youtube" name="pluto_youtube" value="1" {{ config.pluto_youtube ? 'checked' }}>
+                        <label class="form-check-label" for="video-pluto-youtube">Se a Pluto não abrir, tocar o YouTube</label>
+                    </div>
+                    <div class="form-text mb-3">
+                        {% if config.youtube %}
+                            Usa o vídeo/canal configurado na opção YouTube (<code>{{ config.youtube }}</code>). Se o YouTube também falhar,
+                            tocam os vídeos locais. O painel tenta voltar para a Pluto a cada 3 minutos.
+                        {% else %}
+                            <span class="text-warning"><i class="fa fa-exclamation-triangle"></i> Nenhum YouTube configurado: escolha a opção YouTube acima, preencha o link, e volte para Pluto TV antes de salvar.</span>
+                        {% endif %}
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="video-pluto-misto" name="pluto_misto" value="1" {{ config.pluto_misto ? 'checked' }}>
+                        <label class="form-check-label" for="video-pluto-misto">Intercalar com os vídeos locais</label>
                     </div>
                     <div class="mb-3">
                         <label for="video-pluto-link" class="form-label">ou cole o link do canal <span class="text-muted">(opcional)</span></label>
@@ -261,10 +277,16 @@
                 form.querySelectorAll('[data-fonte-ajuda]').forEach(function (el) {
                     el.hidden = el.dataset.fonteAjuda !== fonte;
                 });
+                // na Pluto, tempo e quantidade só valem com "intercalar" ligado
+                var plutoMisto = document.getElementById('video-pluto-misto');
+                if (fonte === 'pluto' && !plutoMisto.checked) {
+                    document.getElementById('bloco-misto').hidden = true;
+                }
             }
             form.querySelectorAll('input[name="fonte"]').forEach(function (el) {
                 el.addEventListener('change', atualizar);
             });
+            document.getElementById('video-pluto-misto').addEventListener('change', atualizar);
             atualizar();
         })();
     </script>

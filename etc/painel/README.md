@@ -47,5 +47,11 @@ v1.7.5, Apache-2.0, guardado no projeto, sem CDN) e pede sessão nova antes de
 vencer. O stream aceita CORS de origem por IP (`https://192.168.15.130`) e
 recusa `localhost` ou um domínio qualquer: se o painel passar a ser aberto por
 nome, a Pluto pode parar de tocar. A lista de canais do admin fica em cache por
-6 h. Os comerciais do canal aparecem. Se a Pluto falhar, tocam os vídeos locais
-e a Pluto é tentada de novo em 5 minutos.
+6 h. Os comerciais do canal aparecem.
+
+Fila da Pluto (opções no admin, ligadas por padrão): Pluto → YouTube (o link do
+campo da opção YouTube) → vídeos locais. Na reserva do YouTube o painel confere
+a cada 3 minutos se a Pluto voltou (sessão nova + master.m3u8 respondendo); se o
+YouTube também falhar, tocam os locais e a Pluto é tentada de novo em 5 minutos.
+"Intercalar com os vídeos locais" usa os mesmos campos do misto (minutos e
+vídeos por vez), valendo também enquanto o YouTube está cobrindo a Pluto.

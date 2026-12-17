@@ -68,7 +68,7 @@
                                 {% elseif video.ativo %}
                                     <span class="badge bg-success">Ativo</span>
                                     {{ { youtube: 'YouTube', local: 'vídeos locais', misto: 'misto (YouTube + locais)', pluto: 'Pluto TV' ~ (video.pluto_nome ? ' (' ~ video.pluto_nome ~ ')' : '') }[video.fonte] }},
-                                    senha na tela por {{ video.tempo }} s{{ video.reserva and video.fonte in ['youtube', 'misto'] ? ', com reserva' : '' }}.
+                                    {% if video.fonte == 'pluto' %}{{ video.pluto_youtube and video.youtube ? 'reserva no YouTube, ' }}{{ video.pluto_misto ? 'com vídeos locais intercalados, ' }}{% endif %}senha na tela por {{ video.tempo }} s{{ video.reserva and video.fonte in ['youtube', 'misto'] ? ', com reserva' : '' }}.
                                 {% else %}
                                     <span class="badge bg-secondary">Desligado</span>
                                 {% endif %}

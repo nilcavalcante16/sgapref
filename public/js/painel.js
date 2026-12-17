@@ -13,8 +13,9 @@
     //   &reserva=<playlist ou vídeo>&pluto=<ID do canal>&tempo=<seg>&som=1
     // Fontes: YouTube; vídeos locais (pasta do servidor, sem internet);
     // misto (YouTube com blocos de vídeos locais intercalados); ou um canal
-    // da Pluto TV (HLS tocado com hls.js). Com vídeos locais na pasta, eles
-    // também cobrem o YouTube/Pluto quando falham.
+    // da Pluto TV (HLS tocado com hls.js), com fila Pluto → YouTube (o link do
+    // campo youtube) → vídeos locais e os locais intercalados, se ligado. Com
+    // vídeos locais na pasta, eles também cobrem o YouTube/Pluto quando falham.
     // De quanto em quanto tempo confere se a configuração do admin mudou
     const VIDEO_CONFIG_CHECK = 60 * 1000;
     const VIDEO_API_TIMEOUT = 20000;
@@ -467,18 +468,23 @@
                 this.videoMuted = !cfg.som;
                 this.sources = {
                     primary,
-                    reserve: primary && !primary.pluto ? parseYouTube(cfg.reserva) : null,
+                    // Pluto: a reserva é o YouTube configurado (fila Pluto → YouTube → locais)
+                    reserve: !primary ? null
+                        : primary.pluto ? (cfg.pluto_youtube !== false ? parseYouTube(cfg.youtube) : null)
+                        : parseYouTube(cfg.reserva),
                     local,
                 };
                 this.currentSource = null;
                 this.isLive = false;
-                this.primaryIsLive = !!(primary && primary.channel);
+                // Pluto é ao vivo: na reserva, o painel confere se ela voltou
+                this.primaryIsLive = !!(primary && (primary.channel || primary.pluto));
                 this.localIndex = 0;
                 // até quando o YouTube fica de lado depois de falhar (cobrindo com os locais)
                 this.youtubeDownUntil = 0;
                 const minutos = parseInt(cfg.misto_minutos, 10);
                 const porVez = parseInt(cfg.misto_videos, 10);
-                this.mixMinutes = fonte === 'misto' && local ? (minutos > 0 ? minutos : 10) : 0;
+                const intercala = fonte === 'misto' || (fonte === 'pluto' && cfg.pluto_misto !== false);
+                this.mixMinutes = intercala && local ? (minutos > 0 ? minutos : 10) : 0;
                 this.mixBlock = porVez > 0 ? porVez : 1;
 
                 this.videoMode = true;
@@ -613,14 +619,61 @@
                     this.playLocal();
                     return;
                 }
+                if (this.mixMinutes) {
+                    // misto: depois de N minutos de YouTube/Pluto, um bloco de vídeos locais
+                    this._mixTimer = setTimeout(() => this.mixToLocal(), this.mixMinutes * 60 * 1000);
+                }
                 if (src && src.pluto) {
                     this.startPluto(which, src);
                     return;
                 }
-                if (this.mixMinutes) {
-                    // misto: depois de N minutos de YouTube, um bloco de vídeos locais
-                    this._mixTimer = setTimeout(() => this.mixToLocal(), this.mixMinutes * 60 * 1000);
+                if (!window.YT || !window.YT.Player) {
+                    // fonte Pluto: a API do YouTube só é baixada quando a reserva entra
+                    this.loadYouTubeApi()
+                        .then(() => {
+                            if (this.currentSource === which && !this.player) this.playYouTubeSource(which, src);
+                        })
+                        .catch((e) => {
+                            if (this.currentSource === which && !this.player) this.sourceFailed(e.message);
+                        });
+                    return;
                 }
+                this.playYouTubeSource(which, src);
+            },
+
+            /** Baixa a API do YouTube uma vez (para quando ela não veio no início). */
+            loadYouTubeApi() {
+                if (window.YT && window.YT.Player) {
+                    return Promise.resolve();
+                }
+                if (!this._ytPromise) {
+                    this._ytPromise = new Promise((resolve, reject) => {
+                        const falhou = (msg) => {
+                            clearTimeout(timer);
+                            this._ytPromise = null;
+                            reject(new Error(msg));
+                        };
+                        const timer = setTimeout(() => falhou('API do YouTube não carregou'), VIDEO_API_TIMEOUT);
+                        const previous = window.onYouTubeIframeAPIReady;
+                        window.onYouTubeIframeAPIReady = () => {
+                            if (previous) previous();
+                            clearTimeout(timer);
+                            resolve();
+                        };
+                        const tag = document.createElement('script');
+                        tag.src = 'https://www.youtube.com/iframe_api';
+                        tag.onerror = () => {
+                            tag.remove();
+                            falhou('falha ao baixar a API do YouTube');
+                        };
+                        document.head.appendChild(tag);
+                    });
+                }
+                return this._ytPromise;
+            },
+
+            /** YouTube (vídeo, playlist ou canal) com a API já carregada. */
+            playYouTubeSource(which, src) {
                 if (src.channel) {
                     this.resolveChannel(src).then((live) => {
                         if (this.currentSource !== which || this.player) return;
@@ -1022,10 +1075,12 @@
             localNext(player) {
                 const next = this.localIndex + 1;
                 const coberturaOuMisto = this.videoFonte !== 'local' && this.sources.primary;
-                const blocoAcabou = this.videoFonte !== 'misto' || this.localPlayed >= this.mixBlock;
+                // sem intercalar, os locais só cobrem a falha: volta após cada vídeo
+                const blocoAcabou = !this.mixMinutes || this.localPlayed >= this.mixBlock;
                 if (coberturaOuMisto && blocoAcabou && Date.now() >= this.youtubeDownUntil) {
                     this.localIndex = next % this.localVideos.length;
                     if (!this.sources.primary.pluto && (!window.YT || !window.YT.Player)) {
+                        // (na Pluto a API do YouTube é baixada quando precisar)
                         // a API do YouTube não carregou antes: recarrega para tentar de novo
                         window.location.reload();
                         return;
@@ -1088,6 +1143,22 @@
                     return;
                 }
                 const primary = this.sources.primary;
+                if (primary.pluto) {
+                    // Pluto: sessão nova e o canal responde = voltou
+                    this.plutoBoot()
+                        .then((sessao) => fetch(sessao.url, { cache: 'no-store' }))
+                        .then((r) => {
+                            if (!r.ok) throw new Error('HTTP ' + r.status);
+                            if (!this.videoMode || this.currentSource !== 'reserve') return;
+                            console.info('[painel] Pluto TV voltou');
+                            this.playSource('primary');
+                        })
+                        .catch((e) => {
+                            console.info('[painel] Pluto TV ainda fora:', e.message);
+                            this.scheduleLiveProbe();
+                        });
+                    return;
+                }
                 if (primary.channel) {
                     this.resolveChannel(primary).then((live) => {
                         if (!this.videoMode || this.currentSource !== 'reserve') return;

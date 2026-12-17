@@ -55,7 +55,7 @@ class PainelVideoService
     }
 
     /**
-     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}|null
+     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, pluto_youtube: bool, pluto_misto: bool, tempo: int, som: bool, misto_minutos: int, misto_videos: int}|null
      *         null quando nunca foi configurado no admin
      */
     public function load(PainelInterface $painel): ?array
@@ -81,7 +81,7 @@ class PainelVideoService
      * Configuração salva antes de existir "fonte" vale como YouTube.
      *
      * @param array<string,mixed> $value
-     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, tempo: int, som: bool, misto_minutos: int, misto_videos: int}
+     * @return array{ativo: bool, fonte: string, youtube: string, reserva: string, pluto: string, pluto_nome: string, pluto_youtube: bool, pluto_misto: bool, tempo: int, som: bool, misto_minutos: int, misto_videos: int}
      */
     public static function normalize(array $value): array
     {
@@ -101,6 +101,9 @@ class PainelVideoService
             'reserva' => trim((string) ($value['reserva'] ?? '')),
             'pluto' => $pluto,
             'pluto_nome' => $pluto !== '' ? trim((string) ($value['pluto_nome'] ?? '')) : '',
+            // Pluto: se ela não abrir, o YouTube do campo "youtube"; e vídeos locais intercalados
+            'pluto_youtube' => (bool) ($value['pluto_youtube'] ?? true),
+            'pluto_misto' => (bool) ($value['pluto_misto'] ?? true),
             'tempo' => max(self::TEMPO_MIN, min(self::TEMPO_MAX, $tempo ?: self::TEMPO_PADRAO)),
             'som' => (bool) ($value['som'] ?? false),
             'misto_minutos' => max(self::MISTO_MINUTOS_MIN, min(self::MISTO_MINUTOS_MAX, $minutos ?: self::MISTO_MINUTOS_PADRAO)),
@@ -157,10 +160,18 @@ class PainelVideoService
         ], $this->listLocal());
     }
 
-    /** Fonte usa YouTube (youtube ou misto). */
+    /** Fonte usa YouTube (youtube ou misto; na Pluto, como reserva). */
     public static function usaYoutube(array $config): bool
     {
         return in_array($config['fonte'] ?? self::FONTE_YOUTUBE, [self::FONTE_YOUTUBE, self::FONTE_MISTO], true);
+    }
+
+    /** Pluto com o YouTube como reserva (só se o campo do YouTube estiver preenchido). */
+    public static function plutoComYoutube(array $config): bool
+    {
+        return ($config['fonte'] ?? null) === self::FONTE_PLUTO
+            && ($config['pluto_youtube'] ?? true)
+            && trim((string) ($config['youtube'] ?? '')) !== '';
     }
 
     /** Fonte usa vídeos locais (local ou misto). */
