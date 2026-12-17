@@ -24,3 +24,8 @@ Reabrir o navegador: `pkill -o firefox` (o laço reabre).
 
 DPMS (`xset dpms force off`) não serve neste PC: o gerenciador de energia do Xfce religa
 o monitor em segundos. Por isso o `painel-tela off` desliga a saída com `xrandr`.
+
+Volume: saída HDMI da TV (Philco) em 80% e Firefox em 100%
+(`wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.80`). O WirePlumber guarda o valor em
+`~/.local/state/wireplumber/default-routes`, então vale depois do reinício.
+Legendas automáticas do YouTube ficam ligadas (decisão de 17/12/2026).
