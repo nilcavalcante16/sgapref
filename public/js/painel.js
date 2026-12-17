@@ -530,8 +530,11 @@
                     origin: window.location.origin,
                 };
                 let videoId;
-                if (src.channel) {
-                    // live que estiver no ar no canal
+                if (src.channel && src.video) {
+                    // live do canal, já descoberta pelo servidor (resolveChannel)
+                    videoId = src.video;
+                } else if (src.channel) {
+                    // reserva: o embed live_stream?channel= do YouTube
                     videoId = 'live_stream';
                     playerVars.channel = src.channel;
                 } else if (src.list) {
@@ -599,7 +602,48 @@
                     // misto: depois de N minutos de YouTube, um bloco de vídeos locais
                     this._mixTimer = setTimeout(() => this.mixToLocal(), this.mixMinutes * 60 * 1000);
                 }
+                if (src.channel) {
+                    this.resolveChannel(src).then((live) => {
+                        if (this.currentSource !== which || this.player) return;
+                        if (live.semServidor) {
+                            // sem resposta do servidor: tenta o embed do canal
+                            this.startYouTube(which, { channel: src.channel });
+                        } else if (!live.video) {
+                            this.sourceFailed('canal sem transmissão ao vivo');
+                        } else {
+                            this.startYouTube(which, live);
+                        }
+                    });
+                    return;
+                }
+                this.startYouTube(which, src);
+            },
 
+            /**
+             * Canal do YouTube: pergunta ao servidor qual live está no ar e
+             * devolve a fonte com o vídeo dela ({ channel, video }). O embed
+             * live_stream?channel= falhava no painel; pelo ID do vídeo toca.
+             * Se o servidor não responder, tenta o embed do canal mesmo.
+             */
+            resolveChannel(src) {
+                const base = this.$el.dataset.liveUrl;
+                if (!base) {
+                    return Promise.resolve({ channel: src.channel, video: null, semServidor: true });
+                }
+                return fetch(base + '?canal=' + encodeURIComponent(src.channel), { cache: 'no-store' })
+                    .then((r) => {
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        return r.json();
+                    })
+                    .then((d) => ({ channel: src.channel, video: d.video || null }))
+                    .catch((e) => {
+                        console.warn('[painel] live do canal:', e.message);
+                        return { channel: src.channel, video: null, semServidor: true };
+                    });
+            },
+
+            /** Monta o player do YouTube para a fonte (vídeo, playlist ou live). */
+            startYouTube(which, src) {
                 let player = null;
                 const events = {
                     onReady: () => {
@@ -839,7 +883,21 @@
                 if (!this.videoMode || this.currentSource !== 'reserve') {
                     return;
                 }
-                const src = this.sources.primary;
+                const primary = this.sources.primary;
+                if (primary.channel) {
+                    this.resolveChannel(primary).then((live) => {
+                        if (!this.videoMode || this.currentSource !== 'reserve') return;
+                        if (live.video) {
+                            // o servidor viu a live no ar: volta para ela
+                            console.info('[painel] live voltou ao ar');
+                            this.playSource('primary');
+                        } else {
+                            this.scheduleLiveProbe();
+                        }
+                    });
+                    return;
+                }
+                const src = primary;
                 const box = document.createElement('div');
                 box.style.cssText = 'position:fixed;left:-10000px;top:0;width:320px;height:180px;';
                 document.body.appendChild(box);

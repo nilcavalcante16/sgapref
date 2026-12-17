@@ -25,7 +25,8 @@
     data-videos-base="{{ app.request.basePath }}/"
     data-voz="{{ voz|json_encode }}"
     data-voz-url="{{ path('painel_voz', { publicId: painel.publicId, id: 0 })|slice(0, -1) }}"
-    data-video-url="{{ path('painel_video', { publicId: painel.publicId }) }}">
+    data-video-url="{{ path('painel_video', { publicId: painel.publicId }) }}"
+    data-live-url="{{ path('painel_live', { publicId: painel.publicId }) }}">
     <div id="painel">
         <div id="featured" :class="{ flash: isFlash }">
             <div id="video-wrap" ref="video" v-show="videoMode" :class="{ 'video-hidden': showTicket }"></div>

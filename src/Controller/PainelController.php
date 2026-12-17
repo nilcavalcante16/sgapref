@@ -17,6 +17,7 @@ use App\Entity\Painel;
 use App\Entity\PainelSenha;
 use App\Service\PainelVideoService;
 use App\Service\PainelVozService;
+use App\Service\YoutubeLiveService;
 use Doctrine\ORM\EntityManagerInterface;
 use Novosga\Entity\PainelServicoInterface;
 use Novosga\Entity\ServicoInterface;
@@ -24,6 +25,7 @@ use Novosga\Service\PainelServiceInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -70,6 +72,34 @@ class PainelController extends AbstractController
             'locais' => $videoService->playlistLocal(),
             'voz' => $vozService->load($painel),
         ]);
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+
+    /**
+     * Live no ar num canal do YouTube ({ video: id | null }). Só para o canal
+     * configurado no vídeo do painel, para a rota não virar consulta aberta.
+     */
+    #[Route('/{publicId:painel}/live', name: 'live', methods: ['GET'])]
+    public function live(
+        Painel $painel,
+        Request $request,
+        PainelVideoService $videoService,
+        YoutubeLiveService $liveService,
+    ): Response {
+        $canal = (string) $request->query->get('canal', '');
+        $config = $videoService->load($painel);
+        $permitidos = [];
+        foreach ([$config['youtube'] ?? '', $config['reserva'] ?? ''] as $link) {
+            $src = PainelVideoService::parseYouTube((string) $link);
+            if (($src['tipo'] ?? null) === 'channel') {
+                $permitidos[] = $src['id'];
+            }
+        }
+        $video = in_array($canal, $permitidos, true) ? $liveService->videoAoVivo($canal) : null;
+
+        $response = $this->json(['canal' => $canal, 'video' => $video]);
         $response->headers->set('Cache-Control', 'no-store');
 
         return $response;
