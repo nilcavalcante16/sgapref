@@ -3,11 +3,12 @@
 # Chromium em quiosque no /totem. Iniciado pelo ~/.config/labwc/autostart via
 # lwrespawn, que reabre se fechar.
 #
-# Impressão: --kiosk-printing imprime sem diálogo na impressora padrão do CUPS.
+# Impressão: pelo totem-impressao (?impressora=local), sem a janela do Chromium;
+# se ele não responder, --kiosk-printing imprime na impressora padrão do CUPS.
 # Sem impressora cadastrada, a senha vira PDF em ~/Downloads. Quando chegar a
 # térmica, cadastrá-la no CUPS como padrão (lpadmin -d).
 
-TOTEM_URL="https://192.168.15.130/totem"
+TOTEM_URL="https://192.168.15.130/totem?impressora=local"
 SGA_HOST=192.168.15.130
 PERFIL="$HOME/.config/chromium"
 

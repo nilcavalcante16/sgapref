@@ -31,7 +31,8 @@ cat > /etc/chromium/policies/managed/totem.json <<'JSON'
   "PromotionalTabsEnabled": false,
   "BackgroundModeEnabled": false,
   "PromptForDownloadLocation": false,
-  "PrintHeaderFooter": false
+  "PrintHeaderFooter": false,
+  "LocalNetworkAccessAllowedForUrls": ["https://192.168.15.130", "https://filavirtual.pereirabarreto.sp.gov.br"]
 }
 JSON
 

@@ -1,4 +1,5 @@
 # Totem SGA (Prefeitura de Pereira Barreto): sem área de trabalho nem painel,
 # só o navegador em quiosque.
 /usr/bin/kanshi &
+/usr/bin/lwrespawn /home/prefeitura/.local/bin/totem-impressao &
 /usr/bin/lwrespawn /home/prefeitura/.local/bin/totem-sga &

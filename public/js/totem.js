@@ -3,6 +3,10 @@
  *
  * Fluxo: serviço -> tipo de atendimento -> senha (impressa automaticamente).
  * Para imprimir sem diálogo, abra o Chrome do totem com --kiosk --kiosk-printing.
+ * Com ?impressora=local na URL (fica gravado no navegador; ?impressora=navegador
+ * desfaz), a senha vai para o serviço totem-impressao do próprio totem
+ * (etc/totem), sem a janela de pré-visualização do Chrome. Se o serviço não
+ * responder, imprime pelo navegador.
  */
 ;(() => {
     'use strict'
@@ -17,6 +21,19 @@
     const TEMPO_ERRO = Number(raiz.dataset.tempoErro) || 8000
     const TEMPO_INATIVO = Number(raiz.dataset.tempoInativo) || 30000  // volta ao início se ninguém tocar
     const TEMPO_PING = 5 * 60000   // mantém a sessão viva
+
+    const IMPRESSORA_LOCAL = 'http://127.0.0.1:9101/imprimir'
+    const modoImpressao = new URLSearchParams(location.search).get('impressora')
+    try {
+        if (modoImpressao === 'local') {
+            localStorage.setItem('totem.impressora', 'local')
+        } else if (modoImpressao) {
+            localStorage.removeItem('totem.impressora')
+        }
+    } catch (e) {}
+    const impressoraLocal = (() => {
+        try { return localStorage.getItem('totem.impressora') === 'local' } catch (e) { return false }
+    })()
 
     let servicoId = null
     let ocupado = false
@@ -178,7 +195,7 @@
         iframe.blur()
         window.focus()
     }
-    const imprime = (url) => {
+    const imprimeNoNavegador = (url) => {
         iframe.onload = () => {
             try {
                 if (aoTeclar) {
@@ -193,6 +210,50 @@
             setTimeout(devolveFoco, 500)
         }
         iframe.src = url
+    }
+
+    // Pelo serviço local; se ele não responder (desligado, erro), pelo navegador.
+    // Se demorar demais não repete pelo navegador: ele pode ter impresso.
+    const imprime = async (url) => {
+        if (!impressoraLocal) {
+            imprimeNoNavegador(url)
+            return
+        }
+        let html
+        try {
+            const r = await fetch(url)
+            if (!r.ok) {
+                throw new Error('Erro ' + r.status)
+            }
+            html = await r.text()
+        } catch (e) {
+            console.error('Senha não baixou, imprimindo pelo navegador', e)
+            imprimeNoNavegador(url)
+            return
+        }
+        const controle = new AbortController()
+        const limite = setTimeout(() => controle.abort(), 15000)
+        try {
+            const r = await fetch(IMPRESSORA_LOCAL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                body: html,
+                signal: controle.signal,
+                targetAddressSpace: 'loopback',
+            })
+            if (!r.ok) {
+                throw new Error('Erro ' + r.status)
+            }
+        } catch (e) {
+            if (e.name === 'AbortError') {
+                console.error('Serviço de impressão não respondeu a tempo', e)
+            } else {
+                console.error('Serviço de impressão falhou, imprimindo pelo navegador', e)
+                imprimeNoNavegador(url)
+            }
+        } finally {
+            clearTimeout(limite)
+        }
     }
 
     // Relógio do cabeçalho

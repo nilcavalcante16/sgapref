@@ -1,0 +1,247 @@
+#!/usr/bin/python3
+# Impressão direta das senhas do totem (Prefeitura de Pereira Barreto).
+#
+# Pela impressão do Chromium, mesmo em --kiosk-printing, a janela de
+# pré-visualização aparece por um instante a cada senha. Este serviço evita
+# isso: o totem.js baixa a página da senha (print.html.twig, a mesma da
+# impressão normal) e a envia para cá; aqui ela é desenhada como imagem no
+# mesmo leiaute, vira PDF e vai para a fila padrão do CUPS (Bematech), cujo
+# filtro pmpb-escpos faz o resto. Se este serviço não responder, o totem
+# imprime pelo Chromium como antes.
+#
+# Só escuta em 127.0.0.1. Iniciado pelo ~/.config/labwc/autostart (lwrespawn).
+#
+# Teste sem imprimir:  totem-impressao --png saida.png < senha.html
+import io, json, os, subprocess, sys, tempfile, threading, urllib.parse, urllib.request
+from html.parser import HTMLParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from PIL import Image, ImageDraw, ImageFont
+
+PORTA = int(os.environ.get("TOTEM_IMPRESSAO_PORTA", "9101"))
+ORIGENS = os.environ.get(
+    "TOTEM_IMPRESSAO_ORIGENS",
+    "https://192.168.15.130 https://filavirtual.pereirabarreto.sp.gov.br",
+).split()
+IMPRESSORA = os.environ.get("TOTEM_IMPRESSORA", "")   # vazio = padrão do CUPS
+
+DPI = 203
+LARGURA = 488          # 60 mm de conteúdo, como na página de 80 mm com 10 mm de margem
+FONTE = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+FONTE_NEGRITO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+
+
+def pt(v):
+    return round(v * DPI / 72)
+
+
+def px(v):  # px do CSS (1/96 pol.)
+    return round(v * DPI / 96)
+
+
+# Estilo de cada parágrafo, como no print.html.twig (#senha * = 12pt).
+ESTILOS = {
+    "prefeitura": dict(tam=9, negrito=True, maiusc=True, depois=pt(4)),
+    "unidade": dict(tam=14, negrito=True, depois=pt(4)),
+    "prioridade": dict(tam=12, negrito=True),
+    "senha": dict(tam=35, negrito=True, altura=pt(50)),
+    "data": dict(antes=pt(5)),      # .data-hora tem 5pt em cima e embaixo
+    "hora": dict(depois=pt(5)),
+}
+
+
+class Senha(HTMLParser):
+    """Lê do HTML da senha o brasão e os parágrafos, na ordem."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.brasao = None
+        self.blocos = []      # (parte, classe, texto)
+        self.parte = None
+        self.p = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("header", "section", "footer"):
+            self.parte = tag
+        elif tag == "img" and "brasao" in (a.get("class") or ""):
+            self.brasao = a.get("src")
+        elif tag == "p":
+            self.p = [a.get("class") or "", ""]
+        elif tag == "br" and self.p is not None:
+            self.p[1] += "\n"
+
+    def handle_endtag(self, tag):
+        if tag == "p" and self.p is not None:
+            linhas = [" ".join(l.split()) for l in self.p[1].split("\n")]
+            texto = "\n".join(l for l in linhas if l)
+            if texto:
+                self.blocos.append((self.parte, self.p[0], texto))
+            self.p = None
+        elif tag in ("header", "section", "footer"):
+            self.parte = None
+
+    def handle_data(self, data):
+        if self.p is not None:
+            self.p[1] += data
+
+
+def quebra(texto, fonte, largura):
+    linhas = []
+    for par in texto.split("\n"):
+        atual = ""
+        for palavra in par.split(" "):
+            tenta = f"{atual} {palavra}".strip()
+            if atual and fonte.getlength(tenta) > largura:
+                linhas.append(atual)
+                atual = palavra
+            else:
+                atual = tenta
+        linhas.append(atual)
+    return linhas
+
+
+_brasoes = {}
+
+
+def carrega_brasao(src, origem):
+    if not src:
+        return None
+    url = urllib.parse.urljoin(origem + "/", src) if origem else src
+    if url not in _brasoes:
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                _brasoes[url] = Image.open(io.BytesIO(r.read())).convert("RGBA")
+        except Exception as e:
+            log(f"brasão não carregou ({url}): {e}")
+            return None
+    return _brasoes[url]
+
+
+def desenha(html, origem=None):
+    s = Senha()
+    s.feed(html)
+    y = pt(5)    # padding do header
+
+    pecas = []
+    brasao = carrega_brasao(s.brasao, origem)
+    if brasao is not None:
+        larg = round(18 / 25.4 * DPI)
+        alt = round(brasao.height * larg / brasao.width)
+        fundo = Image.new("RGBA", brasao.size, "white")
+        fundo.alpha_composite(brasao)
+        pecas.append(("img", fundo.convert("L").resize((larg, alt), Image.LANCZOS), pt(3)))
+
+    parte_ant = "header"
+    for parte, classe, texto in s.blocos:
+        if parte != parte_ant:
+            # fim do header (5pt) / começo da section (10pt), etc.
+            fim = {"header": pt(5), "section": pt(10)}.get(parte_ant, 0)
+            ini = {"section": pt(10), "footer": pt(5)}.get(parte, 0)
+            pecas.append(("espaco", fim + ini, 0))
+            parte_ant = parte
+        est = ESTILOS.get(classe.split()[0] if classe else "", {})
+        tam = est.get("tam", 12)
+        fonte = ImageFont.truetype(FONTE_NEGRITO if est.get("negrito") else FONTE, pt(tam))
+        if est.get("maiusc"):
+            texto = texto.upper()
+        linhas = quebra(texto, fonte, LARGURA)
+        alt_linha = est.get("altura", pt(tam))
+        margem = px(5) if parte == "section" else 0
+        if est.get("antes"):
+            pecas.append(("espaco", est["antes"], 0))
+        pecas.append(("texto", (linhas, fonte, alt_linha), est.get("depois", 0) + margem))
+    pecas.append(("espaco", {"header": pt(5), "section": pt(10), "footer": pt(5)}.get(parte_ant, 0), 0))
+
+    altura = y + sum(
+        (p[1].height if p[0] == "img" else len(p[1][0]) * p[1][2] if p[0] == "texto" else p[1]) + p[2]
+        for p in pecas
+    )
+    im = Image.new("L", (LARGURA, altura), 255)
+    d = ImageDraw.Draw(im)
+    for tipo, conteudo, depois in pecas:
+        if tipo == "img":
+            im.paste(conteudo, ((LARGURA - conteudo.width) // 2, y))
+            y += conteudo.height
+        elif tipo == "texto":
+            linhas, fonte, alt_linha = conteudo
+            for linha in linhas:
+                d.text((LARGURA // 2, y + alt_linha // 2), linha, font=fonte, fill=0, anchor="mm")
+                y += alt_linha
+        else:
+            y += conteudo
+        y += depois
+    return im
+
+
+def imprime(im, titulo):
+    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+        im.convert("L").save(f, "PDF", resolution=DPI)
+        nome = f.name
+    try:
+        cmd = ["lp", "-s", "-t", titulo]
+        if IMPRESSORA:
+            cmd += ["-d", IMPRESSORA]
+        subprocess.run(cmd + [nome], check=True, timeout=15)
+    finally:
+        os.unlink(nome)
+
+
+_trava = threading.Lock()
+
+
+def log(msg):
+    sys.stderr.write(msg + "\n")
+    sys.stderr.flush()
+
+
+class Pedido(BaseHTTPRequestHandler):
+    def cors(self):
+        origem = self.headers.get("Origin")
+        if origem in ORIGENS:
+            self.send_header("Access-Control-Allow-Origin", origem)
+            self.send_header("Access-Control-Allow-Methods", "POST, GET")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+        return origem
+
+    def responde(self, codigo, corpo):
+        dados = json.dumps(corpo).encode()
+        self.send_response(codigo)
+        self.cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.cors()
+        self.end_headers()
+
+    def do_GET(self):
+        self.responde(200, {"ok": True})
+
+    def do_POST(self):
+        origem = self.headers.get("Origin")
+        if origem not in ORIGENS or self.path != "/imprimir":
+            return self.responde(403, {"ok": False})
+        try:
+            html = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode("utf-8")
+            with _trava:
+                im = desenha(html, origem)
+                imprime(im, "senha")
+            self.responde(200, {"ok": True})
+        except Exception as e:
+            log(f"falha: {e!r}")
+            self.responde(500, {"ok": False})
+
+    def log_message(self, fmt, *args):
+        log(fmt % args)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--png":
+        origem = sys.argv[3] if len(sys.argv) > 3 else None
+        desenha(sys.stdin.read(), origem).save(sys.argv[2])
+    else:
+        ThreadingHTTPServer(("127.0.0.1", PORTA), Pedido).serve_forever()
