@@ -179,10 +179,35 @@ main {
     outline: .6vmin solid var(--pmpb-azul);
 }
 
+/* A tela não é touch: a dica do teclado precisa chamar atenção */
 .dica-teclado {
-    margin: 3vmin 0 0;
-    font-size: 3vmin;
-    color: #5a6275;
+    display: inline-flex;
+    align-items: center;
+    gap: 1.6vmin;
+    margin: 3vmin auto 0;
+    padding: 1.6vmin 3.5vmin;
+    font-size: 4.2vmin;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--pmpb-marinho);
+    background: #f8ca00;
+    border-radius: 999px;
+    box-shadow: 0 .6vmin 1.8vmin rgba(27, 33, 131, .25);
+    animation: dica-pulsa 2s ease-in-out infinite;
+}
+
+.dica-teclado .seta {
+    animation: dica-seta 1s ease-in-out infinite;
+}
+
+@keyframes dica-pulsa {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.04); }
+}
+
+@keyframes dica-seta {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(1.2vmin); }
 }
 
 .tecla-voltar {

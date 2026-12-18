@@ -47,7 +47,7 @@
                 {% endfor %}
             </div>
             {% if config.teclado and servicos is not empty %}
-                <p class="dica-teclado"><i class="fa fa-keyboard-o"></i> Digite o número do serviço no teclado</p>
+                <p class="dica-teclado"><i class="fa fa-keyboard-o"></i> Digite o número do serviço no teclado à direita <i class="fa fa-arrow-right seta"></i></p>
             {% endif %}
         </section>
 
@@ -66,6 +66,9 @@
                     </button>
                 {% endfor %}
             </div>
+            {% if config.teclado and prioridades is not empty %}
+                <p class="dica-teclado"><i class="fa fa-keyboard-o"></i> Digite o número da opção no teclado à direita <i class="fa fa-arrow-right seta"></i></p>
+            {% endif %}
             <button type="button" class="botao-voltar" id="voltar"><i class="fa fa-arrow-left"></i> Voltar{% if config.teclado %} <span class="tecla-voltar">(tecla &minus;)</span>{% endif %}</button>
         </section>
 
