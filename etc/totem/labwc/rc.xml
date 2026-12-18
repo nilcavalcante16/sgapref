@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- Totem: o labwc roda com -m (mescla com /etc/xdg/labwc/rc.xml), então aqui
+     fica só o que muda. Num Lock ligado ao iniciar (teclado numérico do CPF). -->
+<labwc_config>
+  <keyboard>
+    <numlock>on</numlock>
+  </keyboard>
+</labwc_config>

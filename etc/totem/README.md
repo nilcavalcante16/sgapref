@@ -8,7 +8,7 @@ no Chromium em quiosque e imprime as senhas na Bematech MP-4200 TH.
 |---|---|
 | `totem-sga` | `~/.local/bin/totem-sga` (Chromium `--kiosk --kiosk-printing`) |
 | `totem-tela` | `~/.local/bin/totem-tela` (liga/desliga a tela por DPMS, `wlopm`) |
-| `labwc/autostart`, `labwc/environment` | `~/.config/labwc/` (só o navegador, cursor invisível) |
+| `labwc/autostart`, `labwc/environment`, `labwc/rc.xml` | `~/.config/labwc/` (só o navegador, cursor invisível, Num Lock ligado) |
 | `instalar-root.sh` | rodar com sudo: Chromium, CA do SGA, políticas, cups-browsed off, tela sem apagar |
 | `cups/instalar-bematech.sh` | rodar com sudo: filtro, PPD, regra USB `/dev/bematech`, fila padrão `Bematech` |
 | `cron.txt` | reinício seg–sex 6h30 e tela desligada 17h10 |
