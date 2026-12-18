@@ -10,9 +10,9 @@
             function lerPreferencia() {
                 try {
                     var v = localStorage.getItem(CHAVE);
-                    return (v === 'dark' || v === 'auto') ? v : 'light';
+                    return (v === 'light' || v === 'dark') ? v : 'auto';
                 } catch (e) {
-                    return 'light';
+                    return 'auto';
                 }
             }
             function aplicar() {
