@@ -15,6 +15,7 @@
         <link rel="shortcut icon" href="{{ asset('images/favicon.png') }}" />
         <link rel="apple-touch-icon" href="{{ asset('images/pmpb/apple-touch-icon.png') }}" />
         <meta name="theme-color" content="#1b2183">
+        {% block theme_head %}{% endblock %}
         <link rel="stylesheet" type="text/css" href="{{ asset('css/themes/' ~ themeName ~ '/bootstrap.min.css') }}" />
         <link rel="stylesheet" type="text/css" href="{{ asset('css/font-awesome.min.css') }}">
         <link rel="stylesheet" type="text/css" href="{{ asset('css/style.css') }}" />

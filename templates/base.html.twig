@@ -1,5 +1,48 @@
 {%- extends 'skeleton.html.twig' -%}
 
+{% block theme_head %}
+    {#- Tema claro/escuro/sistema escolhido por cada usuário (guardado no navegador).
+        Aplicado antes do CSS para a página não piscar branca. -#}
+    <script>
+        (function () {
+            var CHAVE = 'sgapref.tema';
+            var escuro = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+            function lerPreferencia() {
+                try {
+                    var v = localStorage.getItem(CHAVE);
+                    return (v === 'dark' || v === 'auto') ? v : 'light';
+                } catch (e) {
+                    return 'light';
+                }
+            }
+            function aplicar() {
+                var pref = lerPreferencia();
+                var tema = pref === 'auto' ? (escuro && escuro.matches ? 'dark' : 'light') : pref;
+                document.documentElement.setAttribute('data-bs-theme', tema);
+                document.querySelectorAll('[data-sgapref-tema]').forEach(function (el) {
+                    var ativo = el.getAttribute('data-sgapref-tema') === pref;
+                    el.classList.toggle('active', ativo);
+                    el.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+                });
+            }
+            window.SgaTema = {
+                definir: function (pref) {
+                    try { localStorage.setItem(CHAVE, pref); } catch (e) {}
+                    aplicar();
+                },
+                aplicar: aplicar
+            };
+            if (escuro) {
+                var mudou = function () { if (lerPreferencia() === 'auto') { aplicar(); } };
+                escuro.addEventListener ? escuro.addEventListener('change', mudou) : escuro.addListener(mudou);
+            }
+            // Outra aba trocou o tema
+            window.addEventListener('storage', function (e) { if (e.key === CHAVE) { aplicar(); } });
+            aplicar();
+        })();
+    </script>
+{% endblock %}
+
 {% block body_attrs %}data-mercure-url="{{ mercure_url }}"{% endblock %}
 
 {% block body_content %}
@@ -47,6 +90,20 @@
                                     <a class="dropdown-item disabled" href="#" tabindex="-1" aria-disabled="true">
                                         {{ app.user }}
                                     </a>
+                                    <div class="dropdown-divider"></div>
+                                    <h6 class="dropdown-header">Tema</h6>
+                                    <button type="button" class="dropdown-item" data-sgapref-tema="light">
+                                        <i class="fa fa-sun-o fa-fw"></i>
+                                        Claro
+                                    </button>
+                                    <button type="button" class="dropdown-item" data-sgapref-tema="dark">
+                                        <i class="fa fa-moon-o fa-fw"></i>
+                                        Escuro
+                                    </button>
+                                    <button type="button" class="dropdown-item" data-sgapref-tema="auto">
+                                        <i class="fa fa-desktop fa-fw"></i>
+                                        Sistema
+                                    </button>
                                     <div class="dropdown-divider"></div>
                                     <a href="{{ path('profile_index') }}" title="" class="dropdown-item">
                                         <i class="fa fa-user fa-fw"></i>
@@ -104,6 +161,13 @@
         App.baseUrl = '{{ app.request.baseUrl() }}';
         App.version = '{{ version }}';
         App.dateFormat = '{{ "m/d/Y"|trans }}';
+
+        document.querySelectorAll('[data-sgapref-tema]').forEach(function (el) {
+            el.addEventListener('click', function () {
+                SgaTema.definir(el.getAttribute('data-sgapref-tema'));
+            });
+        });
+        SgaTema.aplicar();
     </script>
     {% if app.user and app.user.lotacao %}
         {{ render(controller('App\\Controller\\DefaultController::unidades')) }}

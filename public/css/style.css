@@ -86,3 +86,47 @@ input[type=color] {
     height: 40px;
     max-width: 80px;
 }
+
+/*
+ * SGAPref - Tema escuro (seletor Claro/Escuro/Sistema no menu do usuário).
+ * O Bootstrap 5.3 já escurece os componentes; aqui só as cores fixas
+ * do próprio SGA e dos módulos (bundles).
+ */
+[data-bs-theme=dark] body>footer p {
+    color: var(--bs-secondary-color);
+}
+
+/* Atendimento */
+[data-bs-theme=dark] .attendance-panel .ticket-info .service {
+    color: var(--bs-emphasis-color);
+}
+
+[data-bs-theme=dark] #atendimento .fila ul li.empty,
+[data-bs-theme=dark] #dialog-servico div .subservicos.empty {
+    color: var(--bs-secondary-color);
+}
+
+/* Triagem */
+[data-bs-theme=dark] #infobar {
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-border-color);
+}
+
+/* Relatórios */
+[data-bs-theme=dark] .chart-unidade .loading {
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg);
+}
+
+[data-bs-theme=dark] #report #report-header h1 {
+    border-left-color: var(--bs-border-color);
+}
+
+/*
+ * Texto pintado com a cor da prioridade (fila, senha atual, monitor, busca).
+ * O azul puro da "Normal" some no fundo escuro: inverte a luminosidade
+ * mantendo o tom (azul vira azul-claro, vermelho vira vermelho-claro).
+ */
+[data-bs-theme=dark] :is(a, span, h4, td)[style*="color"]:not([style*="background"]) {
+    filter: invert(1) hue-rotate(180deg);
+}

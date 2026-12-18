@@ -26,3 +26,6 @@
 .pmpb-brand-text strong{font-size:1.25rem;letter-spacing:.06em;color:#fff}
 .pmpb-brand-text small{font-size:.72rem;letter-spacing:.04em;color:rgba(255,255,255,.75);text-transform:uppercase}
 .card{--bs-card-cap-bg:rgba(10,110,180,.06)}
+
+/*! Tema PMPB — modo escuro (seletor Claro/Escuro/Sistema). Vem depois do bloco claro acima, que redefine --bs-body-bg em :root. */
+[data-bs-theme=dark]{--bs-primary-text-emphasis:#6ca8d2;--bs-primary-bg-subtle:#021624;--bs-primary-border-subtle:#06426c;--bs-danger-text-emphasis:#e87974;--bs-danger-bg-subtle:#2b0605;--bs-danger-border-subtle:#82130e;--bs-link-color:#6ca8d2;--bs-link-color-rgb:108,168,210;--bs-link-hover-color:#89b9db;--bs-link-hover-color-rgb:137,185,219;--bs-body-bg:#212529;--bs-body-bg-rgb:33,37,41}
