@@ -30,7 +30,8 @@ cat > /etc/chromium/policies/managed/totem.json <<'JSON'
   "DefaultBrowserSettingEnabled": false,
   "PromotionalTabsEnabled": false,
   "BackgroundModeEnabled": false,
-  "PromptForDownloadLocation": false
+  "PromptForDownloadLocation": false,
+  "PrintHeaderFooter": false
 }
 JSON
 
