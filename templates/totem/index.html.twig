@@ -30,7 +30,16 @@
     <main>
         {# 1. Escolha do serviço #}
         <section class="tela ativa" id="tela-servicos">
-            <h1>{{ config.textos.titulo_servicos }}</h1>
+            {% if config.teclado and servicos is not empty %}
+                {# A tela não é touch: a instrução do teclado ocupa o lugar do título #}
+                <h1 class="dica-teclado dica-titulo">
+                    <i class="fa fa-keyboard-o"></i>
+                    <span>Digite o <em>número</em> do serviço<br>no teclado à direita</span>
+                    <i class="fa fa-arrow-right seta"></i>
+                </h1>
+            {% else %}
+                <h1>{{ config.textos.titulo_servicos }}</h1>
+            {% endif %}
             {% if servicos is empty %}
                 <p class="aviso">Nenhum serviço disponível no momento.</p>
             {% endif %}
@@ -46,9 +55,6 @@
                     </button>
                 {% endfor %}
             </div>
-            {% if config.teclado and servicos is not empty %}
-                <p class="dica-teclado"><i class="fa fa-keyboard-o"></i> Digite o número do serviço no teclado à direita <i class="fa fa-arrow-right seta"></i></p>
-            {% endif %}
         </section>
 
         {# 2. Normal ou preferencial #}

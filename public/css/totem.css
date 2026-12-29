@@ -196,6 +196,47 @@ main {
     animation: dica-pulsa 2s ease-in-out infinite;
 }
 
+/* Menos margem para a faixa e 3 linhas de serviços caberem sem rolagem */
+#tela-servicos {
+    padding-top: 2vmin;
+    padding-bottom: 2vmin;
+}
+
+/* No lugar do título da tela de serviços: faixa de ponta a ponta */
+.tela h1.dica-titulo {
+    display: flex;
+    flex-shrink: 0;
+    justify-content: center;
+    gap: 4vmin;
+    width: 100%;
+    margin: 0 0 2.4vmin;
+    padding: 1.2vmin 3vmin;
+    font-size: 7.5vmin;
+    font-weight: 900;
+    line-height: 1.12;
+    border: .8vmin solid var(--pmpb-vermelho);
+    border-radius: 3vmin;
+    animation-name: dica-brilha;
+}
+
+.dica-titulo em {
+    font-style: normal;
+    color: var(--pmpb-vermelho);
+}
+
+.dica-titulo .fa {
+    font-size: 11vmin;
+}
+
+.dica-titulo .seta {
+    color: var(--pmpb-vermelho);
+}
+
+@keyframes dica-brilha {
+    0%, 100% { background: #f8ca00; }
+    50% { background: #ffe666; }
+}
+
 .dica-teclado .seta {
     animation: dica-seta 1s ease-in-out infinite;
 }
