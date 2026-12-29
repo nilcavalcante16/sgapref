@@ -202,6 +202,12 @@ main {
     padding-bottom: 2vmin;
 }
 
+#tela-servicos .botao-servico {
+    min-height: 16vmin;
+    padding-top: 1.4vmin;
+    padding-bottom: 1.4vmin;
+}
+
 /* No lugar do título da tela de serviços: faixa de ponta a ponta */
 .tela h1.dica-titulo {
     display: flex;
